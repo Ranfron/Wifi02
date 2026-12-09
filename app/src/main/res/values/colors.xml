@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="white">#FFFFFFFF</color>
+    <color name="ic_launcher_background">#FF1B47DB</color>
+
+    <!-- Brand (primary = beam blue) -->
+    <color name="brand_primary">#FF1F56F0</color>
+    <color name="brand_on_primary">#FFFFFFFF</color>
+    <color name="brand_primary_container">#FFDCE5FF</color>
+    <color name="brand_on_primary_container">#FF001A5E</color>
+
+    <!-- Secondary (calm blue-grey, used by selected segments and tonal buttons) -->
+    <color name="brand_secondary">#FF4F5B7A</color>
+    <color name="brand_on_secondary">#FFFFFFFF</color>
+    <color name="brand_secondary_container">#FFDDE3F8</color>
+    <color name="brand_on_secondary_container">#FF0F1A33</color>
+
+    <!-- Tertiary (mint, the "receiving" colour) -->
+    <color name="brand_tertiary">#FF00806A</color>
+    <color name="brand_on_tertiary">#FFFFFFFF</color>
+    <color name="brand_tertiary_container">#FFC9F5E8</color>
+    <color name="brand_on_tertiary_container">#FF00201A</color>
+
+    <!-- Error -->
+    <color name="md_error">#FFC62828</color>
+    <color name="md_on_error">#FFFFFFFF</color>
+    <color name="md_error_container">#FFFFDAD6</color>
+    <color name="md_on_error_container">#FF410002</color>
+
+    <!-- Surfaces: a cool cloud page with white cards -->
+    <color name="md_background">#FFF3F6FF</color>
+    <color name="md_on_surface">#FF141A2E</color>
+    <color name="md_surface_variant">#FFE1E6F7</color>
+    <color name="md_on_surface_variant">#FF445070</color>
+    <color name="md_outline">#FF7380A3</color>
+    <color name="md_outline_variant">#FFD3DAEF</color>
+    <color name="md_container_lowest">#FFFFFFFF</color>
+    <color name="md_container_low">#FFEEF2FD</color>
+    <color name="md_container">#FFE8EDFB</color>
+    <color name="md_container_high">#FFE1E7F8</color>
+    <color name="md_container_highest">#FFDAE1F5</color>
+    <color name="md_inverse_surface">#FF2A3047</color>
+    <color name="md_inverse_on_surface">#FFEDF0FB</color>
+    <color name="md_inverse_primary">#FFB4C7FF</color>
+
+    <!-- Cards on the page -->
+    <color name="card_bg">#FFFFFFFF</color>
+    <color name="card_stroke">#FFE1E7F7</color>
+
+    <!-- Header gradient (home and setup) -->
+    <color name="hero_start">#FF0B1659</color>
+    <color name="hero_mid">#FF1B47DB</color>
+    <color name="hero_end">#FF34A0FF</color>
+    <color name="hero_glow">#FF66E9FF</color>
+    <color name="hero_pill">#2EFFFFFF</color>
+    <color name="hero_button">#2EFFFFFF</color>
+
+    <!-- Big action tile on the home screen -->
+    <color name="action_bg">#FF1B47DB</color>
+    <color name="action_fg">#FFFFFFFF</color>
+    <color name="action_badge">#33FFFFFF</color>
+
+    <!-- Direction colours: sending = blue, receiving = mint -->
+    <color name="dir_send">#FF1F56F0</color>
+    <color name="dir_receive">#FF00967A</color>
+    <color name="send_container">#FFDCE5FF</color>
+    <color name="receive_container">#FFD2F5EB</color>
+    <color name="badge_neutral">#FFE9EDF6</color>
+
+    <!-- Text on the QR ticket (white plate in light and dark mode: scanners need the contrast) -->
+    <color name="qr_card_text">#FF202124</color>
+    <color name="qr_card_text_secondary">#FF5F6368</color>
+    <color name="qr_card_accent">#FF1F56F0</color>
+
+    <!-- QR scanner -->
+    <color name="scan_scrim">#B8050A1A</color>
+    <color name="scan_accent">#FF66E9FF</color>
+
+    <!-- Transfer status colours -->
+    <color name="status_ok">#FF1E8E4E</color>
+    <color name="status_error">#FFC62828</color>
+    <color name="status_active">#FF1F56F0</color>
+    <color name="status_neutral">#FF6B7385</color>
+    <color name="ok_container">#FFDDF5E5</color>
+
+    <!-- "Needs your action" (amber): the setup gate and required steps -->
+    <color name="warn_container">#FFFFF1D0</color>
+    <color name="warn_on_container">#FF5A3A00</color>
+    <color name="warn_accent">#FFB26A00</color>
+    <color name="warn_stroke">#FFFFD98A</color>
+    <color name="warn_badge">#FFFFE3A8</color>
+
+    <!-- File kinds (picker and transfer list): tonal container + foreground -->
+    <color name="kind_image_bg">#FFE8DEF8</color>
+    <color name="kind_image_fg">#FF5B3F8F</color>
+    <color name="kind_video_bg">#FFFFDAD6</color>
+    <color name="kind_video_fg">#FF9C2B1E</color>
+    <color name="kind_audio_bg">#FFFFE8C2</color>
+    <color name="kind_audio_fg">#FF8A5100</color>
+    <color name="kind_document_bg">#FFD6E4FF</color>
+    <color name="kind_document_fg">#FF1F56F0</color>
+    <color name="kind_apk_bg">#FFC9F5E8</color>
+    <color name="kind_apk_fg">#FF00806A</color>
+    <color name="kind_archive_bg">#FFEDE0D4</color>
+    <color name="kind_archive_fg">#FF7A4B1E</color>
+    <color name="kind_other_bg">#FFE9EDF6</color>
+    <color name="kind_other_fg">#FF6B7385</color>
+    <color name="pick_selected_overlay">#4D1F56F0</color>
+    <color name="pick_selected_row">#1F1F56F0</color>
+</resources>

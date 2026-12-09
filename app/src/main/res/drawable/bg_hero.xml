@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Header of the home and setup screens: deep blue to bright azure, a soft glow, curved bottom edge. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="@color/hero_mid"
+                android:endColor="@color/hero_end"
+                android:startColor="@color/hero_start"
+                android:type="linear" />
+            <corners
+                android:bottomLeftRadius="36dp"
+                android:bottomRightRadius="36dp"
+                android:topLeftRadius="0dp"
+                android:topRightRadius="0dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.85"
+                android:centerY="0.8"
+                android:endColor="#00FFFFFF"
+                android:gradientRadius="240dp"
+                android:startColor="#38FFFFFF"
+                android:type="radial" />
+            <corners
+                android:bottomLeftRadius="36dp"
+                android:bottomRightRadius="36dp"
+                android:topLeftRadius="0dp"
+                android:topRightRadius="0dp" />
+        </shape>
+    </item>
+</layer-list>

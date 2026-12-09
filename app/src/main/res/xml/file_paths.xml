@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lets viewer apps open a received file on Android 9 and older (the Downloads folder). -->
+<paths>
+    <external-path
+        name="downloads"
+        path="Download/" />
+</paths>
