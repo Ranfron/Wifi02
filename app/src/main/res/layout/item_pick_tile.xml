@@ -56,5 +56,5 @@
         android:importantForAccessibility="no"
         android:src="@drawable/ic_check_circle"
         android:visibility="gone"
-        app:tint="?attr/colorPrimary" />
+        app:tint="@color/dir_send" />
 </wifip2p.ui.app.ui.SquareFrameLayout>

@@ -82,7 +82,14 @@ data class OutgoingEntry(
     val lastModified: Long,
     val state: FileState,
     val reason: String,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /**
+     * The phone this file belongs to (see [Outbox.peerKey]); "" while it waits for the first phone that
+     * connects. A file that belongs to one phone is never sent to another one by itself.
+     */
+    val peerKey: String = "",
+    /** The name of that phone, to tell the user whose file this is. */
+    val peerName: String = ""
 )
 
 class OutgoingLedger(
@@ -156,7 +163,7 @@ class OutgoingLedger(
 
     private fun encode(e: OutgoingEntry): List<String> = listOf(
         e.key, e.uri, e.name, e.size.toString(), e.lastModified.toString(),
-        e.state.name, e.reason, e.updatedAt.toString()
+        e.state.name, e.reason, e.updatedAt.toString(), e.peerKey, e.peerName
     )
 
     private fun decode(line: String): OutgoingEntry? {
@@ -167,7 +174,9 @@ class OutgoingLedger(
         return try {
             OutgoingEntry(
                 key = f[0], uri = f[1], name = f[2], size = f[3].toLong(), lastModified = f[4].toLong(),
-                state = FileState.valueOf(f[5]), reason = f[6], updatedAt = f[7].toLong()
+                state = FileState.valueOf(f[5]), reason = f[6], updatedAt = f[7].toLong(),
+                // lines written by older builds end after updatedAt
+                peerKey = f.getOrElse(8) { "" }, peerName = f.getOrElse(9) { "" }
             )
         } catch (_: Exception) {
             null

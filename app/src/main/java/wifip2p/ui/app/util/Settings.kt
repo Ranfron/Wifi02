@@ -7,11 +7,24 @@ object Settings {
     private const val FILE = "settings"
     private const val KEY_FAST_MODE = "fast_mode"
     private const val KEY_LANGUAGE = "language"
+    private const val KEY_DEVICE_ID = "device_id"
 
     /** The language tags the app knows. English is the default, whatever the phone says. */
     const val LANGUAGE_ENGLISH = "en"
     const val LANGUAGE_HINDI = "hi"
     const val LANGUAGE_HINGLISH = "hi-Latn"
+
+    /**
+     * A random id of this installation, made on first use. It is sent to the phone we connect to so that
+     * files which belong to one phone are never sent to another (two phones can have the same name).
+     */
+    fun deviceId(context: Context): String {
+        val preferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        preferences.getString(KEY_DEVICE_ID, null)?.takeIf { it.length in 8..40 }?.let { return it }
+        val fresh = java.util.UUID.randomUUID().toString()
+        preferences.edit().putString(KEY_DEVICE_ID, fresh).apply()
+        return fresh
+    }
 
     fun language(context: Context): String {
         val saved = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_LANGUAGE, LANGUAGE_ENGLISH)

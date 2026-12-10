@@ -40,6 +40,7 @@ import wifip2p.ui.app.transfer.Formatters
 import wifip2p.ui.app.transfer.HistoryEntry
 import wifip2p.ui.app.transfer.HistoryLog
 import wifip2p.ui.app.transfer.LinkListener
+import wifip2p.ui.app.transfer.Outbox
 import wifip2p.ui.app.transfer.OutgoingEntry
 import wifip2p.ui.app.transfer.OutgoingLedger
 import wifip2p.ui.app.transfer.Protocol
@@ -78,7 +79,13 @@ class TransferHub(
     private enum class LinkSource { NONE, P2P, QR }
 
     /** Everything an outgoing file needs to be sent again. */
-    private class OutgoingRef(val uri: Uri, val source: SendSource)
+    private class OutgoingRef(
+        val uri: Uri,
+        val source: SendSource,
+        /** The phone the file belongs to ([Outbox.peerKey]), "" = nobody yet. */
+        val peerKey: String = "",
+        val peerName: String = ""
+    )
 
     /** One row of the "unfinished" list: a file on the sending phone (resumable) or a partial file received here. */
     data class UnfinishedRow(
@@ -89,7 +96,13 @@ class TransferHub(
         val outgoing: Boolean,
         val state: FileState,
         val reason: String,
-        val updatedAt: Long
+        val updatedAt: Long,
+        /** The phone this outgoing file belongs to ("" = none yet). */
+        val peerName: String = "",
+        /** Picked while nothing was connected: goes to the first phone that connects. */
+        val waitingForAnyPhone: Boolean = false,
+        /** Belongs to another phone than the one connected now: it is only sent when the user asks. */
+        val ownedByOtherPhone: Boolean = false
     )
 
     data class Records(val unfinished: List<UnfinishedRow>, val history: List<HistoryEntry>)
@@ -144,6 +157,13 @@ class TransferHub(
 
     @Volatile
     private var sessionPeer: String? = null
+
+    /** [Outbox.peerKey] of the connected phone, "" while none is connected. */
+    @Volatile
+    private var sessionPeerKey: String = ""
+
+    /** The last "files of another phone were kept" note, so it is shown once, not on every reconnect. */
+    private var lastOthersNote: String = ""
 
     @Volatile
     private var errorText: String? = null
@@ -534,6 +554,11 @@ class TransferHub(
         val ids = ArrayList<Long>()
         val items = ArrayList<TransferItem>()
         val entries = ArrayList<OutgoingEntry>()
+        // Connected: the files belong to this phone from now on. Not connected: they belong to nobody yet and
+        // wait for the first phone that connects (the user can pick files at any time).
+        val connected = link != null && sendReady && sessionPeerKey.isNotEmpty()
+        val ownerKey = if (connected) sessionPeerKey else ""
+        val ownerName = if (connected) sessionPeer.orEmpty() else ""
         for (item in unique) {
             val uri = item.uri
             try {
@@ -541,15 +566,25 @@ class TransferHub(
                 val source = UriSendSource.create(app, uri, null, item.name)
                 val id = itemIds.getAndIncrement()
                 synchronized(lock) {
-                    refsById[id] = OutgoingRef(uri, source)
+                    refsById[id] = OutgoingRef(uri, source, ownerKey, ownerName)
                     itemIdByKey[source.key] = id
-                    inFlightKeys.add(source.key)
+                    if (connected) {
+                        inFlightKeys.add(source.key)
+                    }
                 }
                 sources.add(source)
                 ids.add(id)
-                items.add(TransferItem(id, source.name, source.size, Direction.OUT, FileState.QUEUED))
+                items.add(
+                    TransferItem(
+                        id, source.name, source.size, Direction.OUT, FileState.QUEUED,
+                        if (connected) null else app.getString(R.string.msg_waiting_connection)
+                    )
+                )
                 entries.add(
-                    OutgoingEntry(source.key, uri.toString(), source.name, source.size, source.lastModified, FileState.QUEUED, "", 0)
+                    OutgoingEntry(
+                        source.key, uri.toString(), source.name, source.size, source.lastModified,
+                        FileState.QUEUED, "", 0, ownerKey, ownerName
+                    )
                 )
             } catch (e: Exception) {
                 items.add(
@@ -567,18 +602,19 @@ class TransferHub(
         // a file that is not finished survives an app restart
         ledger.putAll(entries)
         addItems(items)
-        if (sources.isEmpty()) {
-            return
+        if (sources.isEmpty() || !connected) {
+            return // they stay QUEUED and are sent when a phone connects
         }
-        synchronized(lock) { pendingBatches.addLast(ids) }
         val runner = link
+        synchronized(lock) { pendingBatches.addLast(ids) }
         if (runner == null || !runner.send(sources)) {
             synchronized(lock) {
                 pendingBatches.remove(ids)
                 sources.forEach { inFlightKeys.remove(it.key) }
             }
+            // the channel went down in the meantime: still queued, sent when it is back
             ids.forEach { id ->
-                updateItem(id) { it.copy(state = FileState.INTERRUPTED, message = app.getString(R.string.msg_waiting_connection)) }
+                updateItem(id) { it.copy(state = FileState.QUEUED, message = app.getString(R.string.msg_waiting_connection)) }
             }
         }
     }
@@ -635,8 +671,16 @@ class TransferHub(
     fun loadRecords(onLoaded: (Records) -> Unit) {
         worker.execute {
             val rows = ArrayList<UnfinishedRow>()
+            val currentPeer = sessionPeerKey
             for (e in ledger.all()) {
-                rows.add(UnfinishedRow(e.key, e.name, e.size, 0, true, e.state, e.reason, e.updatedAt))
+                rows.add(
+                    UnfinishedRow(
+                        e.key, e.name, e.size, 0, true, e.state, e.reason, e.updatedAt,
+                        peerName = e.peerName,
+                        waitingForAnyPhone = Outbox.isWaitingForAnyPhone(e),
+                        ownedByOtherPhone = currentPeer.isNotEmpty() && Outbox.belongsToOther(e, currentPeer)
+                    )
+                )
             }
             for (p in incoming.partials()) {
                 rows.add(UnfinishedRow(p.key, p.name, p.size, p.stored, false, FileState.INTERRUPTED, "", p.updatedAt))
@@ -688,6 +732,9 @@ class TransferHub(
         val sources = ArrayList<SendSource>()
         val ids = ArrayList<Long>()
         val newItems = ArrayList<TransferItem>()
+        val bound = ArrayList<OutgoingEntry>()
+        val ownerKey = sessionPeerKey
+        val ownerName = sessionPeer.orEmpty()
         for (entry in entries) {
             val alreadyGoing = synchronized(lock) { !inFlightKeys.add(entry.key) }
             if (alreadyGoing) {
@@ -699,12 +746,13 @@ class TransferHub(
                 val existing = synchronized(lock) { itemIdByKey[entry.key] }
                 val id = existing ?: itemIds.getAndIncrement()
                 synchronized(lock) {
-                    refsById[id] = OutgoingRef(uri, source)
+                    refsById[id] = OutgoingRef(uri, source, ownerKey, ownerName)
                     itemIdByKey[entry.key] = id
                     waitingResume.remove(entry.key)
                 }
                 sources.add(source)
                 ids.add(id)
+                bound.add(entry.copy(peerKey = ownerKey, peerName = ownerName, state = FileState.QUEUED))
                 if (existing != null) {
                     updateItem(id) { it.copy(state = FileState.QUEUED, message = null) }
                 } else {
@@ -723,6 +771,8 @@ class TransferHub(
         if (sources.isEmpty()) {
             return
         }
+        // from now on the files belong to the phone they are sent to
+        ledger.putAll(bound)
         addItems(newItems)
         synchronized(lock) { pendingBatches.addLast(ids) }
         if (!runner.send(sources)) {
@@ -737,12 +787,27 @@ class TransferHub(
         }
     }
 
-    /** Called when the send channel is (again) ready: continue everything that was interrupted. */
+    /**
+     * Called when the send channel is (again) ready. Sends what belongs to the connected phone and what was
+     * picked while nothing was connected. Files of ANOTHER phone are left alone: they wait for that phone, or
+     * for a tap on "Send to this phone".
+     */
     private fun resumeAfterReconnect() {
         worker.execute {
+            val peer = sessionPeerKey
             val wanted = synchronized(lock) { waitingResume.toSet() }
-            val entries = ledger.all().filter {
-                it.state == FileState.INTERRUPTED || it.state == FileState.QUEUED || it.key in wanted
+            val all = ledger.all()
+            val entries = Outbox.autoSend(all, peer, wanted)
+            val others = all.filter {
+                Outbox.belongsToOther(it, peer) && (it.state == FileState.INTERRUPTED || it.state == FileState.QUEUED)
+            }
+            if (others.isNotEmpty()) {
+                val note = peer + ":" + others.size
+                if (note != lastOthersNote) {
+                    lastOthersNote = note
+                    val owner = others.first().peerName.ifBlank { app.getString(R.string.unknown_device) }
+                    postMessage(app.getString(R.string.msg_other_phone_files, others.size, owner))
+                }
             }
             startResume(entries)
         }
@@ -772,7 +837,9 @@ class TransferHub(
                         lastModified = ref.source.lastModified,
                         state = state,
                         reason = message.orEmpty(),
-                        updatedAt = 0
+                        updatedAt = 0,
+                        peerKey = ref.peerKey,
+                        peerName = ref.peerName
                     )
                 )
             }
@@ -1078,7 +1145,7 @@ class TransferHub(
         }
         stopLink()
         val name = mutableState.value.selfName.ifBlank { Build.MODEL ?: "Android" }
-        val runner = DuplexLink(name, tuning, incoming, outEvents, inEvents, linkListener)
+        val runner = DuplexLink(name, tuning, incoming, outEvents, inEvents, linkListener, Settings.deviceId(app))
         link = runner
         linkKey = key
         linkSource = source
@@ -1099,6 +1166,7 @@ class TransferHub(
         sendReady = false
         receiveReady = false
         sessionPeer = null
+        sessionPeerKey = ""
     }
 
     private val linkListener = object : LinkListener {
@@ -1114,7 +1182,7 @@ class TransferHub(
             android.util.Log.e("WifiP2P", "Recovered from an internal error, the connection was kept", error)
         }
 
-        override fun onChannel(direction: ChannelDirection, ready: Boolean, peerName: String?, detail: String?) {
+        override fun onChannel(direction: ChannelDirection, ready: Boolean, peerName: String?, peerId: String, detail: String?) {
             if (direction == ChannelDirection.SEND) {
                 sendReady = ready
             } else {
@@ -1129,6 +1197,7 @@ class TransferHub(
                 if (sessionPeer == null) {
                     val peer = peerName?.takeIf { it.isNotBlank() } ?: app.getString(R.string.unknown_device)
                     sessionPeer = peer
+                    sessionPeerKey = Outbox.peerKey(peerId, peer)
                     errorText = null
                     joiningQr = false
                     connectingTo = null
@@ -1151,6 +1220,7 @@ class TransferHub(
                 if (!sendReady && !receiveReady) {
                     val wasConnected = sessionPeer != null
                     sessionPeer = null
+                    sessionPeerKey = ""
                     if (wasConnected && !cancelOutRequested && !cancelInRequested) {
                         postMessage(app.getString(R.string.msg_connection_ended))
                     }
@@ -1170,6 +1240,7 @@ class TransferHub(
 
         override fun onFailed(detail: String) {
             sessionPeer = null
+            sessionPeerKey = ""
             sendReady = false
             receiveReady = false
             errorText = detail
@@ -1355,7 +1426,7 @@ class TransferHub(
                 ledger.put(
                     OutgoingEntry(
                         key, ref.uri.toString(), ref.source.name, ref.source.size, ref.source.lastModified,
-                        state, message, 0
+                        state, message, 0, ref.peerKey, ref.peerName
                     )
                 )
             }
@@ -1404,6 +1475,7 @@ class TransferHub(
         joinMethod = JoinMethod.NONE
         connectingTo = null
         sessionPeer = null
+        sessionPeerKey = ""
         sendReady = false
         receiveReady = false
         errorText = null

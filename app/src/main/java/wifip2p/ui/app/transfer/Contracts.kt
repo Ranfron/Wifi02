@@ -116,8 +116,11 @@ interface LinkListener {
     /** Host side: the server socket is open. */
     fun onListening() {}
 
-    /** A channel became usable ([ready] = true) or went down. It re-connects by itself. */
-    fun onChannel(direction: ChannelDirection, ready: Boolean, peerName: String?, detail: String?)
+    /**
+     * A channel became usable ([ready] = true) or went down. It re-connects by itself. [peerId] is the
+     * installation id of the other phone, "" when it runs a build that does not send one.
+     */
+    fun onChannel(direction: ChannelDirection, ready: Boolean, peerName: String?, peerId: String, detail: String?)
 
     /** Guest side: the host does not answer although we keep trying (the app is probably not open there). */
     fun onHostUnreachable() {}

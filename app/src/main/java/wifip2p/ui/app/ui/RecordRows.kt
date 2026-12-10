@@ -23,12 +23,20 @@ object RecordRows {
             context.getString(R.string.row_expires_today)
         }
         return if (row.outgoing) {
-            val info = context.getString(R.string.row_info_outgoing, Formatters.size(row.size), expiry)
+            val base = context.getString(R.string.row_info_outgoing, Formatters.size(row.size), expiry)
+            // whose file is it: waiting for any phone, or the phone it was queued for
+            val owner = when {
+                row.waitingForAnyPhone -> context.getString(R.string.row_waiting_any)
+                row.peerName.isNotEmpty() -> context.getString(R.string.row_for_phone, row.peerName)
+                else -> null
+            }
+            val info = if (owner == null) base else owner + "\n" + base
             RecordRow(
                 key = row.key,
                 title = row.name,
                 info = if (row.reason.isNotEmpty()) info + "\n" + row.reason else info,
-                primaryText = R.string.action_resume,
+                // a file of another phone is only sent when the user asks: say so on the button
+                primaryText = if (row.ownedByOtherPhone) R.string.action_send_here else R.string.action_resume,
                 primaryAction = RecordRow.Action.RESUME,
                 secondaryText = R.string.action_clean,
                 secondaryAction = RecordRow.Action.CLEAN_OUTGOING,

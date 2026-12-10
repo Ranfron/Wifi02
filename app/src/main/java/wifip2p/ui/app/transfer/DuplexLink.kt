@@ -37,7 +37,9 @@ class DuplexLink(
     private val store: IncomingStore,
     outRaw: SessionEvents,
     inRaw: SessionEvents,
-    private val listener: LinkListener
+    private val listener: LinkListener,
+    /** This installation's id, sent in the HELLO ("" = none). */
+    private val deviceId: String = ""
 ) {
     // The app's callbacks are guarded: an exception in the UI is reported, never allowed to break the link.
     private val outEvents = GuardedEvents(outRaw, ::reportInternal)
@@ -186,15 +188,16 @@ class DuplexLink(
                 socket,
                 deviceName,
                 tuning.handshakeTimeoutMs,
-                tokenOk = { token -> token.isEmpty() || accessToken == null || token == accessToken }
+                tokenOk = { token -> token.isEmpty() || accessToken == null || token == accessToken },
+                deviceId = deviceId
             ) {
                 admission.admit(socket.inetAddress)
             }
             // The guest sends on its SENDER connection: that is where this phone receives, and vice versa.
             if (guest.role == Protocol.ROLE_SENDER) {
-                runReceive(socket, guest.deviceName)
+                runReceive(socket, guest)
             } else {
-                runSend(socket, guest.deviceName)
+                runSend(socket, guest)
             }
         } catch (_: VersionMismatchException) {
             tell { onIncompatible() }
@@ -218,7 +221,7 @@ class DuplexLink(
                 socket.connect(InetSocketAddress(address, port), tuning.connectTimeoutMs)
                 SocketOptions.apply(socket, tuning)
                 val myRole = if (direction == ChannelDirection.SEND) Protocol.ROLE_SENDER else Protocol.ROLE_RECEIVER
-                host = Handshake.asGuest(socket, myRole, deviceName, tuning.handshakeTimeoutMs, guestToken)
+                host = Handshake.asGuest(socket, myRole, deviceName, tuning.handshakeTimeoutMs, guestToken, deviceId)
                 attempts = 0
             } catch (_: VersionMismatchException) {
                 closeQuietly(socket)
@@ -236,9 +239,9 @@ class DuplexLink(
             }
             try {
                 if (direction == ChannelDirection.SEND) {
-                    runSend(socket, host.deviceName)
+                    runSend(socket, host)
                 } else {
-                    runReceive(socket, host.deviceName)
+                    runReceive(socket, host)
                 }
             } finally {
                 closeQuietly(socket)
@@ -259,7 +262,7 @@ class DuplexLink(
     // ---- channels (same code on both sides) -------------------------------------------------------
 
     /** This phone SENDS on [socket]. Blocks until the connection is gone. */
-    private fun runSend(socket: Socket, peerName: String) {
+    private fun runSend(socket: Socket, peer: Hello) {
         val slot = sendSlot
         val generation = slot.generation.incrementAndGet()
         fun current() = slot.generation.get() == generation && !stopped.get()
@@ -273,16 +276,16 @@ class DuplexLink(
             session.start()
             sender.set(session)
             if (current()) {
-                tell { onChannel(ChannelDirection.SEND, true, peerName, null) }
+                tell { onChannel(ChannelDirection.SEND, true, peer.deviceName, peer.deviceId, null) }
             }
             session.awaitClosed()
             session.awaitIdle(2_000) // let a running batch report why its files were interrupted first
             if (current()) {
-                tell { onChannel(ChannelDirection.SEND, false, peerName, "Connection closed") }
+                tell { onChannel(ChannelDirection.SEND, false, peer.deviceName, peer.deviceId, "Connection closed") }
             }
         } catch (t: Throwable) {
             if (current()) {
-                tell { onChannel(ChannelDirection.SEND, false, peerName, describe(t)) }
+                tell { onChannel(ChannelDirection.SEND, false, peer.deviceName, peer.deviceId, describe(t)) }
             }
         } finally {
             admission.closed()
@@ -293,7 +296,7 @@ class DuplexLink(
     }
 
     /** This phone RECEIVES on [socket]. Blocks until the connection is gone. */
-    private fun runReceive(socket: Socket, peerName: String) {
+    private fun runReceive(socket: Socket, peer: Hello) {
         val slot = receiveSlot
         val generation = slot.generation.incrementAndGet()
         fun current() = slot.generation.get() == generation && !stopped.get()
@@ -305,12 +308,12 @@ class DuplexLink(
         admission.opened()
         try {
             if (current()) {
-                tell { onChannel(ChannelDirection.RECEIVE, true, peerName, null) }
+                tell { onChannel(ChannelDirection.RECEIVE, true, peer.deviceName, peer.deviceId, null) }
             }
             session.serve(cancel)
         } catch (t: Throwable) {
             if (current()) {
-                tell { onChannel(ChannelDirection.RECEIVE, false, peerName, describe(t)) }
+                tell { onChannel(ChannelDirection.RECEIVE, false, peer.deviceName, peer.deviceId, describe(t)) }
             }
         } finally {
             admission.closed()

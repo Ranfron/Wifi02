@@ -38,9 +38,9 @@ class DuplexLinkTest {
         root.deleteRecursively()
     }
 
-    private fun phone(name: String): Phone {
+    private fun phone(name: String, deviceId: String = ""): Phone {
         val dir = File(root, name).also { it.mkdirs() }
-        val p = Phone(name, dir, tuning)
+        val p = Phone(name, dir, tuning, deviceId)
         cleanup.add { p.duplex.stop() }
         return p
     }
@@ -331,6 +331,37 @@ class DuplexLinkTest {
         guest.duplex.send(listOf(RandomSource("same.txt", 1000, seed = 1, key = "same-1"), RandomSource("same.txt", 1000, seed = 2, key = "same-2")))
         host.received.awaitFinished(2)
         assertEquals(listOf("same (1).txt", "same.txt"), host.store.medium.completed.map { it.name }.sorted())
+    }
+
+    @Test
+    fun eachPhoneLearnsTheInstallationIdOfTheOther() {
+        val port = freePort()
+        val host = phone("Host-Phone", "host-install-id")
+        val guest = phone("Guest-Phone", "guest-install-id")
+        host.duplex.startHost(port)
+        host.link.await("host listening") { host.link.listening }
+        guest.duplex.startGuest("127.0.0.1", port)
+        waitFullyConnected(host, guest)
+        for (direction in ChannelDirection.values()) {
+            assertEquals("guest-install-id", host.link.peerId(direction))
+            assertEquals("host-install-id", guest.link.peerId(direction))
+        }
+        assertEquals("Guest-Phone", host.link.peerName(ChannelDirection.SEND))
+    }
+
+    @Test
+    fun aPhoneWithoutAnIdStillConnects() {
+        val port = freePort()
+        val host = phone("Host-Phone", "host-install-id")
+        val old = phone("Old-Build") // sends no id, like version 1.1.0
+        host.duplex.startHost(port)
+        host.link.await("host listening") { host.link.listening }
+        old.duplex.startGuest("127.0.0.1", port)
+        waitFullyConnected(host, old)
+        assertEquals("", host.link.peerId(ChannelDirection.SEND))
+        assertEquals("host-install-id", old.link.peerId(ChannelDirection.SEND))
+        old.duplex.send(listOf(MemorySource("a.txt", "hi".toByteArray())))
+        host.received.awaitFinished(1)
     }
 
     @Test

@@ -294,4 +294,19 @@
     <string name="msg_folder_empty">The folder “%1$s” has no files to send.</string>
     <string name="msg_folder_truncated">Only the first %1$d files of this folder are queued (the limit is 20,000).</string>
     <string name="msg_folder_queued">Sending folder “%1$s”: %2$d files</string>
+
+    <!-- Files stay while disconnected; files belong to a phone (1.3.0) -->
+    <string name="session_tab_connect">Connection</string>
+    <string name="session_tab_files">Files</string>
+    <string name="session_tab_files_count">Files (%1$d)</string>
+    <string name="offline_connect">Connect</string>
+    <string name="offline_text">No phone is connected. Pick files now: they wait here and are sent when a phone connects.</string>
+    <string name="offline_waiting">%1$d file(s) are waiting. They are sent as soon as a phone connects.</string>
+    <string name="add_files">Add files</string>
+    <string name="summary_send">Send %1$d</string>
+    <string name="summary_receive">Receive %1$d</string>
+    <string name="msg_other_phone_files">%1$d unfinished file(s) belong to %2$s. They were not sent to this phone; open Unfinished to send them here.</string>
+    <string name="row_waiting_any">Waiting for a phone to connect</string>
+    <string name="row_for_phone">For %1$s</string>
+    <string name="action_send_here">Send to this phone</string>
 </resources>

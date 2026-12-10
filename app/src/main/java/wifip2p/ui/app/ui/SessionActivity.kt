@@ -40,6 +40,7 @@ import wifip2p.ui.app.p2p.P2pPeer
 import wifip2p.ui.app.qr.QrBitmap
 import wifip2p.ui.app.storage.FileOpener
 import wifip2p.ui.app.transfer.FileNames
+import wifip2p.ui.app.transfer.FileState
 import wifip2p.ui.app.transfer.Formatters
 import wifip2p.ui.app.transferHub
 import wifip2p.ui.app.util.PermissionFlow
@@ -74,6 +75,10 @@ class SessionActivity : AppCompatActivity() {
         onPrimary = { row -> onUnfinishedAction(row, primary = true) },
         onSecondary = { row -> onUnfinishedAction(row, primary = false) }
     )
+    /** Not connected: the files are shown instead of the connection area. Set by the user, and when a phone connects. */
+    private var filesTab = false
+    private var wasConnected = false
+    private var switchingTab = false
     private var lastSendReady = false
     private var lastReceiveReady = false
     private var lastActive = false
@@ -150,6 +155,21 @@ class SessionActivity : AppCompatActivity() {
             applyUnfinishedOpen()
         }
         binding.btnMode.setOnClickListener { hub.setFastMode(!hub.state.value.fastMode) }
+        // Without a connection the user can still pick files (they wait) and look at the list.
+        binding.tabGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked && !switchingTab) {
+                filesTab = checkedId == R.id.tabFiles
+                if (sessionStarted) {
+                    render(hub.state.value)
+                }
+            }
+        }
+        binding.btnOfflineConnect.setOnClickListener {
+            filesTab = false
+            if (sessionStarted) {
+                render(hub.state.value)
+            }
+        }
         cardOut.btnCancelTransfer.setOnClickListener { hub.cancelOut() }
         cardIn.btnCancelTransfer.setOnClickListener { hub.cancelIn() }
         binding.banner.btnBannerAction.setOnClickListener { }
@@ -238,6 +258,12 @@ class SessionActivity : AppCompatActivity() {
             return
         }
         val connected = state.phase == Phase.CONNECTED
+        // A phone connected: show the files. When the connection ends the screen STAYS where it is: the files,
+        // the list and the "add files" button do not disappear.
+        if (connected && !wasConnected) {
+            filesTab = true
+        }
+        wasConnected = connected
         val busy = state.transferring
         if (busy) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -248,6 +274,7 @@ class SessionActivity : AppCompatActivity() {
         maybeRefreshUnfinished(state)
         renderStatus(state)
         renderBanner(state)
+        renderTabs(state, connected)
         renderConnectArea(state, connected)
         renderSessionArea(state, connected)
         renderQr(state)
@@ -348,10 +375,10 @@ class SessionActivity : AppCompatActivity() {
 
     /** Before the connection: QR code (host) or scan / search buttons (join). */
     private fun renderConnectArea(state: HubState, connected: Boolean) {
-        val show = !connected
+        // Not connected: the connection area OR the files, as the user chooses. The files never disappear.
+        val show = !connected && !filesTab
         binding.svConnect.show(show)
-        binding.llSession.show(connected)
-        binding.rowBottom.show(connected)
+        binding.llSession.show(connected || filesTab)
         if (!show) {
             return
         }
@@ -381,8 +408,21 @@ class SessionActivity : AppCompatActivity() {
                 else -> R.string.empty_join
             }
         )
-        if (state.phase == Phase.CONNECTING) {
-            binding.btnDisconnect.show(false)
+    }
+
+    /** The two tabs (connection / files) are only needed while no phone is connected. */
+    private fun renderTabs(state: HubState, connected: Boolean) {
+        binding.tabGroup.show(!connected)
+        binding.tabFiles.text = if (state.items.isEmpty()) {
+            getString(R.string.session_tab_files)
+        } else {
+            getString(R.string.session_tab_files_count, state.items.size)
+        }
+        val wanted = if (filesTab) R.id.tabFiles else R.id.tabConnect
+        if (binding.tabGroup.checkedButtonId != wanted) {
+            switchingTab = true
+            binding.tabGroup.check(wanted)
+            switchingTab = false
         }
     }
 
@@ -412,17 +452,25 @@ class SessionActivity : AppCompatActivity() {
         }
     }
 
-    /** Connected: both directions live, the file list and the actions. */
+    /**
+     * The bottom bar and the file list. Picking files never needs a connection: without one the files wait
+     * here and are sent when a phone connects. Only the transfer itself needs the connection.
+     */
     private fun renderSessionArea(state: HubState, connected: Boolean) {
-        if (!connected) {
-            return
+        binding.btnDisconnect.show(connected)
+        binding.btnSendFiles.isEnabled = true
+        binding.btnSendFiles.setText(if (connected && state.sendReady) R.string.send_files else R.string.add_files)
+        val offline = !connected && filesTab
+        binding.cardOffline.show(offline)
+        if (offline) {
+            val waiting = state.items.count { it.direction == Direction.OUT && it.state == FileState.QUEUED } +
+                state.pendingShare
+            binding.tvOfflineText.text = if (waiting > 0) {
+                getString(R.string.offline_waiting, waiting)
+            } else {
+                getString(R.string.offline_text)
+            }
         }
-        binding.btnDisconnect.show(true)
-        binding.btnSendFiles.isEnabled = state.sendReady
-        binding.btnSendFiles.setText(
-            if (state.sendReady) R.string.send_files else R.string.send_waiting
-        )
-        binding.tvSessionEmpty.show(state.items.isEmpty())
     }
 
     private fun renderTransfers(state: HubState) {
@@ -433,7 +481,16 @@ class SessionActivity : AppCompatActivity() {
 
         transferAdapter.submitList(state.items)
         binding.rvTransfers.show(state.items.isNotEmpty())
-        binding.tvSessionEmpty.show(state.items.isEmpty() && state.phase == Phase.CONNECTED)
+        binding.tvSessionEmpty.show(state.items.isEmpty() && (state.phase == Phase.CONNECTED || filesTab))
+
+        // violet = going out, green = coming in
+        val outCount = state.items.count { it.direction == Direction.OUT }
+        val inCount = state.items.size - outCount
+        binding.rowSummary.show(state.items.isNotEmpty())
+        binding.pillOut.show(outCount > 0)
+        binding.pillIn.show(inCount > 0)
+        binding.tvSummaryOut.text = getString(R.string.summary_send, outCount)
+        binding.tvSummaryIn.text = getString(R.string.summary_receive, inCount)
 
         // keep the most recent transfer in view
         val activeId = state.activeOut?.itemId ?: state.activeIn?.itemId

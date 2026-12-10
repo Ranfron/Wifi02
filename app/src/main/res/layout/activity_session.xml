@@ -86,6 +86,36 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- Not connected: choose between connecting and the files. Files can be picked at any time. -->
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/tabGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="16dp"
+        android:visibility="gone"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabConnect"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:checked="true"
+            android:text="@string/session_tab_connect" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabFiles"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/session_tab_files" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
     <!-- Unfinished files: one line, tap to open the list -->
     <LinearLayout
         android:id="@+id/cardUnfinished"
@@ -333,6 +363,54 @@
             android:orientation="vertical"
             android:visibility="gone">
 
+            <!-- No phone connected: files can still be picked, they wait here -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardOffline"
+                style="@style/Widget.App.Card.Tonal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="14dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="10dp">
+
+                    <ImageView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_badge_send"
+                        android:importantForAccessibility="no"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_schedule"
+                        app:tint="@color/dir_send" />
+
+                    <TextView
+                        android:id="@+id/tvOfflineText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOfflineConnect"
+                        style="@style/Widget.App.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/offline_connect" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             <include
                 android:id="@+id/cardOut"
                 layout="@layout/layout_transfer_card"
@@ -344,6 +422,75 @@
                 layout="@layout/layout_transfer_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
+
+            <!-- How many files go out (violet) and come in (green) -->
+            <LinearLayout
+                android:id="@+id/rowSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="16dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/pillOut"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_send"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="5dp">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_arrow_up"
+                        app:tint="@color/dir_send" />
+
+                    <TextView
+                        android:id="@+id/tvSummaryOut"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:textAppearance="?attr/textAppearanceLabelLarge"
+                        android:textColor="@color/dir_send" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/pillIn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_pill_receive"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="5dp">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_arrow_down"
+                        app:tint="@color/dir_receive" />
+
+                    <TextView
+                        android:id="@+id/tvSummaryIn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:textAppearance="?attr/textAppearanceLabelLarge"
+                        android:textColor="@color/dir_receive" />
+                </LinearLayout>
+            </LinearLayout>
 
             <FrameLayout
                 android:layout_width="match_parent"
@@ -386,15 +533,15 @@
         android:paddingStart="16dp"
         android:paddingTop="14dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="16dp"
-        android:visibility="gone">
+        android:paddingBottom="16dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnDisconnect"
             style="@style/Widget.App.Button.Outlined"
             android:layout_width="wrap_content"
             android:layout_height="56dp"
-            android:text="@string/disconnect" />
+            android:text="@string/disconnect"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSendFiles"
@@ -402,8 +549,10 @@
             android:layout_height="56dp"
             android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:enabled="false"
             android:text="@string/send_files"
+            android:textColor="@color/on_dir_send"
+            app:backgroundTint="@color/dir_send"
+            app:iconTint="@color/on_dir_send"
             app:icon="@drawable/ic_upload"
             app:iconGravity="textStart"
             app:iconPadding="10dp" />

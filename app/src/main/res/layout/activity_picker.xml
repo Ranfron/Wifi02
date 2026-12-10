@@ -219,6 +219,9 @@
             android:layout_marginStart="6dp"
             android:enabled="false"
             android:text="@string/pick_send"
+            android:textColor="@color/on_dir_send"
+            app:backgroundTint="@color/dir_send"
+            app:iconTint="@color/on_dir_send"
             app:icon="@drawable/ic_send"
             app:iconGravity="textStart"
             app:iconPadding="8dp" />

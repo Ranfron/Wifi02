@@ -94,7 +94,7 @@ class TransferAdapter(
 
             FileState.ACTIVE -> {
                 icon = if (outgoing) R.drawable.ic_upload else R.drawable.ic_download
-                color = R.color.status_active
+                color = if (outgoing) R.color.dir_send else R.color.dir_receive
                 info = context.getString(if (outgoing) R.string.state_sending else R.string.state_receiving, size)
             }
 
@@ -122,6 +122,25 @@ class TransferAdapter(
                 info = context.getString(R.string.state_cancelled)
             }
         }
+        // The design of a row: violet for a file this phone sends, green for a file it receives - a strip (patti)
+        // on the left, a tinted card, and an arrow badge on the file icon.
+        val direction = ContextCompat.getColor(context, if (outgoing) R.color.dir_send else R.color.dir_receive)
+        val onDirection = ContextCompat.getColor(context, if (outgoing) R.color.on_dir_send else R.color.on_dir_receive)
+        binding.vStrip.setBackgroundColor(direction)
+        binding.root.setCardBackgroundColor(
+            ContextCompat.getColor(context, if (outgoing) R.color.dir_send_card else R.color.dir_receive_card)
+        )
+        binding.ivDirection.setImageResource(if (outgoing) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down)
+        binding.ivDirection.backgroundTintList = ColorStateList.valueOf(direction)
+        ImageViewCompat.setImageTintList(binding.ivDirection, ColorStateList.valueOf(onDirection))
+        binding.tvInfo.setTextColor(
+            when (item.state) {
+                FileState.FAILED -> ContextCompat.getColor(context, R.color.status_error)
+                FileState.INTERRUPTED, FileState.CANCELLED -> ContextCompat.getColor(context, R.color.status_neutral)
+                else -> direction
+            }
+        )
+
         // a file of a sent folder is named "Trip/day1/a.jpg": the name is the title, the folder goes to the info line
         val folder = FileNames.dirOf(item.name)
         binding.tvName.text = FileNames.leafOf(item.name)

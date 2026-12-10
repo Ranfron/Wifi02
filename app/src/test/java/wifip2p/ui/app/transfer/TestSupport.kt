@@ -230,7 +230,13 @@ class RecordingEvents : SessionEvents {
     }
 }
 
-class ChannelEvent(val direction: ChannelDirection, val ready: Boolean, val peer: String?, val detail: String?)
+class ChannelEvent(
+    val direction: ChannelDirection,
+    val ready: Boolean,
+    val peer: String?,
+    val detail: String?,
+    val peerId: String = ""
+)
 
 class RecordingLink : LinkListener {
     val channels = CopyOnWriteArrayList<ChannelEvent>()
@@ -249,8 +255,8 @@ class RecordingLink : LinkListener {
         listening = true
     }
 
-    override fun onChannel(direction: ChannelDirection, ready: Boolean, peerName: String?, detail: String?) {
-        channels.add(ChannelEvent(direction, ready, peerName, detail))
+    override fun onChannel(direction: ChannelDirection, ready: Boolean, peerName: String?, peerId: String, detail: String?) {
+        channels.add(ChannelEvent(direction, ready, peerName, detail, peerId))
     }
 
     override fun onHostUnreachable() {
@@ -277,6 +283,9 @@ class RecordingLink : LinkListener {
     fun peerName(direction: ChannelDirection): String? =
         channels.lastOrNull { it.direction == direction && it.ready }?.peer
 
+    fun peerId(direction: ChannelDirection): String? =
+        channels.lastOrNull { it.direction == direction && it.ready }?.peerId
+
     fun await(what: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
         awaitCondition(what, timeoutMs, {
             channels.map { it.direction.toString() + (if (it.ready) "+" else "-") + it.detail }.toString()
@@ -289,7 +298,7 @@ class RecordingLink : LinkListener {
 }
 
 /** One phone of a test: its own storage (staging + published folder), its own events, its own link. */
-class Phone(val name: String, val dir: File, tuning: Tuning) {
+class Phone(val name: String, val dir: File, tuning: Tuning, val deviceId: String = "") {
     /** Files this phone sends. */
     val sent = RecordingEvents()
 
@@ -297,7 +306,7 @@ class Phone(val name: String, val dir: File, tuning: Tuning) {
     val received = RecordingEvents()
     val link = RecordingLink()
     val store = ControlledStore(File(dir.parentFile, dir.name + "-meta"), dir)
-    val duplex = DuplexLink(name, tuning, store, sent, received, link)
+    val duplex = DuplexLink(name, tuning, store, sent, received, link, deviceId)
 }
 
 /**

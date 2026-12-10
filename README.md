@@ -1,9 +1,38 @@
-# WifiP2P 1.2.0
+# WifiP2P 1.3.0
 
 Fast file transfer between two Android phones over **Wi-Fi Direct** - no internet, no router, no mobile data.
 Any file type, any number of files, any size. English and Hindi UI, light and dark theme.
 
 Original idea: [Android file transfer without network](https://juejin.cn/post/6844903565186596872)
+
+## What is new in 1.3.0 - files stay, and every file knows its phone
+
+**Files do not depend on the connection any more.** The session screen no longer flips back to the QR / search
+screen when a connection ends:
+
+* Picking files, the picker, the list and the *Add files* button work **without a connection**. Files picked
+  while no phone is connected wait in the list ("Waiting") and are sent when a phone connects. Only the transfer
+  itself needs the connection.
+* While no phone is connected a two-tab switch (*Connection* | *Files (n)*) appears. A connecting phone opens the
+  Files tab by itself; when the connection ends the screen **stays on the files**, with a hint card and a
+  *Connect* button.
+
+**A file belongs to a phone.** Before, every interrupted or failed file of the ledger was sent again to
+whichever phone connected next - so the leftovers for friend A reached friend B. Now:
+
+* Every phone sends a random per-installation id in its HELLO (`Hello.deviceId`, the last, optional field of the
+  frame, so 1.1.0 / 1.2.0 phones still connect; they are told apart by name then). Two phones with the same name
+  are two phones. `Settings.deviceId` makes the id once.
+* Each ledger entry stores its owner (`OutgoingEntry.peerKey` / `peerName`; old lines without it still load).
+  `Outbox.autoSend` (pure, unit-tested) decides what a connecting phone gets by itself: files waiting for any phone
+  (picked offline), and that phone's own interrupted / queued files. Files of **another** phone stay in the
+  *Unfinished* list, labelled "For <phone>", with a *Send to this phone* button; a snackbar tells the user that they
+  were not sent. A tap sends them on purpose and makes them belong to the connected phone.
+
+**Design: violet = send, green = receive.** The transfer list has a coloured strip (patti) on the left of each row,
+a tinted card, an arrow badge on the file icon (up = send, down = receive) and status text in the same colour;
+the progress cards, the Send button, the picker's selection and two summary pills (*Send n* / *Receive n*) use the
+same colours, in light and dark mode (contrast checked).
 
 ## What is new in 1.2.0 - "What do you want to send?"
 
@@ -151,7 +180,7 @@ are left out.
   and download the **WifiP2P** artifact from the run page: it is a zip with **WifiP2P.apk** inside.
   (A local `assembleRelease` still names the file `app-release.apk`; only the workflow renames it.)
 
-Toolchain: AGP 9.0.0, Gradle 9.3.1, Kotlin 2.3.10, minSdk 23, compile/targetSdk 36. Version 1.2.0 (`versionCode` 3) adds the send picker
+Toolchain: AGP 9.0.0, Gradle 9.3.1, Kotlin 2.3.10, minSdk 23, compile/targetSdk 36. Version 1.3.0 (`versionCode` 4) keeps files while disconnected and binds files to phones; 1.2.0 added the send picker
 and folder sending; 1.1.0 was the redesign with compulsory storage access; 1.0.0 was the first release. Both can talk to each other (the wire protocol is unchanged). The package (`applicationId` and code namespace) is **`wifip2p.ui.app`**. Earlier test builds used
 a different package, so they are a separate app: uninstall them, they are not updated by this one.
 `key.jks` is the sample key of the original project - use your own keystore for a real release.

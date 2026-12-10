@@ -115,6 +115,34 @@ class ProtocolAndSupportTest {
     }
 
     @Test
+    fun helloCarriesTheInstallationId() {
+        val hello = Hello(Protocol.ROLE_SENDER, "Pixel 8", token = "abc", deviceId = "0f8e7d6c-1111-2222-3333-444455556666")
+        assertEquals(hello, Hello.parse(roundTrip(hello.toFrame())))
+    }
+
+    @Test
+    fun helloOfAnOlderBuildHasNoIdAndStillParses() {
+        // the frame written by version 1.1.0: no device id after the token
+        val bytes = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(bytes).use {
+            it.writeInt(Protocol.MAGIC)
+            it.writeShort(Protocol.VERSION)
+            it.writeByte(Protocol.ROLE_RECEIVER)
+            it.writeUTF("Old phone")
+            it.writeUTF("")
+        }
+        val parsed = Hello.parse(Frame(Protocol.TYPE_HELLO, bytes.toByteArray()))
+        assertEquals("Old phone", parsed.deviceName)
+        assertEquals("", parsed.deviceId)
+    }
+
+    @Test
+    fun helloIdIsBounded() {
+        val hello = Hello(Protocol.ROLE_SENDER, "x", deviceId = "z".repeat(500))
+        assertEquals(Protocol.MAX_DEVICE_ID_CHARS, Hello.parse(roundTrip(hello.toFrame())).deviceId.length)
+    }
+
+    @Test
     fun sanitizePathKeepsFoldersButNeverLeavesTheRoot() {
         assertEquals("Trip/day1/a.jpg", FileNames.sanitizePath("Trip/day1/a.jpg"))
         assertEquals("a.jpg", FileNames.sanitizePath("a.jpg"))

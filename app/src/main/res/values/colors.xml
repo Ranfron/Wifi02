@@ -61,10 +61,10 @@
     <color name="action_badge">#33FFFFFF</color>
 
     <!-- Direction colours: sending = blue, receiving = mint -->
-    <color name="dir_send">#FF1F56F0</color>
-    <color name="dir_receive">#FF00967A</color>
-    <color name="send_container">#FFDCE5FF</color>
-    <color name="receive_container">#FFD2F5EB</color>
+    <color name="dir_send">#FF6B3FD4</color>
+    <color name="dir_receive">#FF0C7A40</color>
+    <color name="send_container">#FFE9DDFF</color>
+    <color name="receive_container">#FFD5F5E1</color>
     <color name="badge_neutral">#FFE9EDF6</color>
 
     <!-- Text on the QR ticket (white plate in light and dark mode: scanners need the contrast) -->
@@ -105,6 +105,10 @@
     <color name="kind_archive_fg">#FF7A4B1E</color>
     <color name="kind_other_bg">#FFE9EDF6</color>
     <color name="kind_other_fg">#FF6B7385</color>
-    <color name="pick_selected_overlay">#4D1F56F0</color>
-    <color name="pick_selected_row">#1F1F56F0</color>
+    <color name="pick_selected_overlay">#4D6B3FD4</color>
+    <color name="pick_selected_row">#1F6B3FD4</color>
+    <color name="dir_send_card">#FFF7F2FF</color>
+    <color name="dir_receive_card">#FFF1FBF5</color>
+    <color name="on_dir_send">#FFFFFFFF</color>
+    <color name="on_dir_receive">#FFFFFFFF</color>
 </resources>

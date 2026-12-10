@@ -279,4 +279,19 @@
     <string name="msg_folder_empty">Folder “%1$s” me bhejne layak koi file nahi hai.</string>
     <string name="msg_folder_truncated">Is folder ki sirf pehli %1$d files queue me hain (limit 20,000 hai).</string>
     <string name="msg_folder_queued">Folder “%1$s” bheja ja raha hai: %2$d files</string>
+
+    <!-- Files stay while disconnected; files belong to a phone (1.3.0) -->
+    <string name="session_tab_connect">Connection</string>
+    <string name="session_tab_files">Files</string>
+    <string name="session_tab_files_count">Files (%1$d)</string>
+    <string name="offline_connect">Connect karein</string>
+    <string name="offline_text">Koi phone juda nahi hai. Abhi files chunein: ye yahin rukengi aur phone judte hi bhej di jayengi.</string>
+    <string name="offline_waiting">%1$d file(s) intezaar me hain. Phone judte hi bhej di jayengi.</string>
+    <string name="add_files">Files add karein</string>
+    <string name="summary_send">Bhejna %1$d</string>
+    <string name="summary_receive">Paana %1$d</string>
+    <string name="msg_other_phone_files">%1$d adhuri file(s) %2$s ki hain. Wo is phone ko nahi bheji gayi; yahan bhejne ke liye “Adhuri” kholein.</string>
+    <string name="row_waiting_any">Phone judne ka intezaar</string>
+    <string name="row_for_phone">%1$s ke liye</string>
+    <string name="action_send_here">Is phone ko bhejein</string>
 </resources>

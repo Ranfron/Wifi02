@@ -32,6 +32,20 @@ class RecordsTest {
     )
 
     @Test
+    fun ledgerKeepsTheOwnerOfAFileAndReadsLinesOfOlderBuilds() {
+        val file = File(root, "outgoing.log")
+        val ledger = OutgoingLedger(file, clock = { now })
+        ledger.put(entry("mine").copy(peerKey = "id:abc", peerName = "Redmi\tNote"))
+        // a line as version 1.1.0 wrote it: eight fields, no owner
+        file.appendText(TabLog.encode(listOf("old", "content://media/old", "old.bin", "5", "1", "INTERRUPTED", "x", "9")) + "\n")
+        val reloaded = OutgoingLedger(file, clock = { now })
+        assertEquals("id:abc", reloaded.get("mine")!!.peerKey)
+        assertEquals("Redmi\tNote", reloaded.get("mine")!!.peerName)
+        assertEquals("", reloaded.get("old")!!.peerKey)
+        assertEquals(FileState.INTERRUPTED, reloaded.get("old")!!.state)
+    }
+
+    @Test
     fun putAllStoresManyEntriesWithOneWrite() {
         val file = File(root, "outgoing.log")
         val ledger = OutgoingLedger(file, clock = { now })

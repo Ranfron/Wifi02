@@ -295,4 +295,19 @@
     <string name="msg_folder_empty">फ़ोल्डर “%1$s” में भेजने लायक़ कोई फ़ाइल नहीं है।</string>
     <string name="msg_folder_truncated">इस फ़ोल्डर की सिर्फ़ पहली %1$d फ़ाइलें कतार में हैं (सीमा 20,000 है)।</string>
     <string name="msg_folder_queued">फ़ोल्डर “%1$s” भेजा जा रहा है: %2$d फ़ाइलें</string>
+
+    <!-- Files stay while disconnected; files belong to a phone (1.3.0) -->
+    <string name="session_tab_connect">कनेक्शन</string>
+    <string name="session_tab_files">फ़ाइलें</string>
+    <string name="session_tab_files_count">फ़ाइलें (%1$d)</string>
+    <string name="offline_connect">जोड़ें</string>
+    <string name="offline_text">कोई फ़ोन जुड़ा नहीं है। अभी फ़ाइलें चुनें: वे यहीं रुकेंगी और फ़ोन जुड़ते ही भेज दी जाएँगी।</string>
+    <string name="offline_waiting">%1$d फ़ाइल(ें) इंतज़ार में हैं। फ़ोन जुड़ते ही भेज दी जाएँगी।</string>
+    <string name="add_files">फ़ाइलें जोड़ें</string>
+    <string name="summary_send">भेजना %1$d</string>
+    <string name="summary_receive">पाना %1$d</string>
+    <string name="msg_other_phone_files">%1$d अधूरी फ़ाइल(ें) %2$s की हैं। वे इस फ़ोन को नहीं भेजी गईं; यहाँ भेजने के लिए “अधूरी” खोलें।</string>
+    <string name="row_waiting_any">फ़ोन जुड़ने का इंतज़ार</string>
+    <string name="row_for_phone">%1$s के लिए</string>
+    <string name="action_send_here">इस फ़ोन को भेजें</string>
 </resources>

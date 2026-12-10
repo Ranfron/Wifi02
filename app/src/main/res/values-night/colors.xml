@@ -44,10 +44,10 @@
 
     <color name="action_bg">#FF1637B5</color>
 
-    <color name="dir_send">#FF8EB0FF</color>
-    <color name="dir_receive">#FF4FE3C1</color>
-    <color name="send_container">#FF1A3478</color>
-    <color name="receive_container">#FF0D4A3E</color>
+    <color name="dir_send">#FFC9B5FF</color>
+    <color name="dir_receive">#FF7BE0A0</color>
+    <color name="send_container">#FF3A2A6B</color>
+    <color name="receive_container">#FF14412A</color>
     <color name="badge_neutral">#FF222A3F</color>
 
     <color name="status_ok">#FF7BD99A</color>
@@ -76,6 +76,10 @@
     <color name="kind_archive_fg">#FFE7C29E</color>
     <color name="kind_other_bg">#FF222A3F</color>
     <color name="kind_other_fg">#FFB4BBD3</color>
-    <color name="pick_selected_overlay">#668EB0FF</color>
-    <color name="pick_selected_row">#268EB0FF</color>
+    <color name="pick_selected_overlay">#66C9B5FF</color>
+    <color name="pick_selected_row">#26C9B5FF</color>
+    <color name="dir_send_card">#FF1D1730</color>
+    <color name="dir_receive_card">#FF10241A</color>
+    <color name="on_dir_send">#FF2B1A5E</color>
+    <color name="on_dir_receive">#FF06301A</color>
 </resources>

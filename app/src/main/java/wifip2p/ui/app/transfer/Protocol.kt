@@ -29,6 +29,9 @@ object Protocol {
     const val MAGIC = 0x57465032 // "WFP2"
     const val VERSION = 2
 
+    /** Longest device id that is read from a HELLO. */
+    const val MAX_DEVICE_ID_CHARS = 40
+
     const val ROLE_SENDER = 1
     const val ROLE_RECEIVER = 2
 
@@ -151,7 +154,13 @@ data class Hello(
     val deviceName: String,
     val version: Int = Protocol.VERSION,
     /** The nonce of the QR code the guest scanned; empty when the guest found the host by search. */
-    val token: String = ""
+    val token: String = "",
+    /**
+     * A random id made once per installation. It tells two phones with the same name apart, so a file
+     * that belongs to one phone is never sent to the other. Builds before 1.3.0 do not send it (empty);
+     * they ignore it when they receive it, because it is the last field of the frame.
+     */
+    val deviceId: String = ""
 ) {
 
     fun toFrame(): Frame = Frame(Protocol.TYPE_HELLO, encode {
@@ -160,6 +169,7 @@ data class Hello(
         it.writeByte(role)
         it.writeUTF(deviceName.take(64))
         it.writeUTF(token.take(32))
+        it.writeUTF(deviceId.take(Protocol.MAX_DEVICE_ID_CHARS))
     })
 
     companion object {
@@ -173,7 +183,10 @@ data class Hello(
             }
             val role = it.readUnsignedByte()
             val name = it.readUTF()
-            Hello(role = role, deviceName = name, version = version, token = it.readUTF())
+            val token = it.readUTF()
+            // absent in the HELLO of older builds
+            val deviceId = if (it.available() > 0) it.readUTF().take(Protocol.MAX_DEVICE_ID_CHARS) else ""
+            Hello(role = role, deviceName = name, version = version, token = token, deviceId = deviceId)
         }
     }
 }
