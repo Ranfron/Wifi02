@@ -1,9 +1,24 @@
-# WifiP2P 1.3.0
+# WifiP2P 1.3.1
 
 Fast file transfer between two Android phones over **Wi-Fi Direct** - no internet, no router, no mobile data.
 Any file type, any number of files, any size. English and Hindi UI, light and dark theme.
 
 Original idea: [Android file transfer without network](https://juejin.cn/post/6844903565186596872)
+
+## What is new in 1.3.1 - no more cut-off text, no more overlapping blocks
+
+* **The session screen is one scroller.** Before, the status card, the banner, the tabs, the unfinished-files card,
+  the hint card, both progress cards and the summary were stacked *above* the list, and the list got whatever height
+  was left - with a large font or a small screen it was squeezed to nothing and blocks overlapped. Now all of that
+  except the live progress cards is the **header of the list** (`llHeader`, put in front of the rows with a
+  `ConcatAdapter` + `StaticViewAdapter`), so it scrolls together with the files. The progress cards (speed, stop) stay in
+  view just above the bottom bar. On the connection tab the bottom bar is hidden, so the QR code has the whole screen.
+* **Buttons grow instead of cutting their text**: all 18 buttons with a fixed `layout_height` are now `wrap_content` with
+  a `minHeight` (this is why "Send a folder" / "Browse files" were cut off), single-line texts get an ellipsis, and
+  the picker's two buttons are shorter ("Send folder", "All files").
+* **`LayoutSafetyTest`** keeps it that way: it fails the build if a text view has a fixed height, a container with text
+  has a fixed height, a single-line text has no ellipsis, or the session screen stacks blocks above its list again.
+* Home screen: title **"Maximum speed file transfer"** with a one-line subtitle ("Over Wi-Fi Direct. No internet needed.").
 
 ## What is new in 1.3.0 - files stay, and every file knows its phone
 
@@ -180,7 +195,7 @@ are left out.
   and download the **WifiP2P** artifact from the run page: it is a zip with **WifiP2P.apk** inside.
   (A local `assembleRelease` still names the file `app-release.apk`; only the workflow renames it.)
 
-Toolchain: AGP 9.0.0, Gradle 9.3.1, Kotlin 2.3.10, minSdk 23, compile/targetSdk 36. Version 1.3.0 (`versionCode` 4) keeps files while disconnected and binds files to phones; 1.2.0 added the send picker
+Toolchain: AGP 9.0.0, Gradle 9.3.1, Kotlin 2.3.10, minSdk 23, compile/targetSdk 36. Version 1.3.1 (`versionCode` 5) fixes cut-off text and overlapping blocks; 1.3.0 keeps files while disconnected and binds files to phones; 1.2.0 added the send picker
 and folder sending; 1.1.0 was the redesign with compulsory storage access; 1.0.0 was the first release. Both can talk to each other (the wire protocol is unchanged). The package (`applicationId` and code namespace) is **`wifip2p.ui.app`**. Earlier test builds used
 a different package, so they are a separate app: uninstall them, they are not updated by this one.
 `key.jks` is the sample key of the original project - use your own keystore for a real release.

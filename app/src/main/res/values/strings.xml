@@ -3,7 +3,7 @@
     <string name="app_name">WifiP2P</string>
 
     <!-- Home -->
-    <string name="main_subtitle">Fast file transfer between two phones over Wi-Fi Direct. No internet or mobile data needed.</string>
+    <string name="main_subtitle">Over Wi-Fi Direct. No internet needed.</string>
     <string name="send_files">Send files</string>
     <string name="setup_title">Before you start</string>
     <string name="check_permission_ok">Permissions granted</string>
@@ -232,7 +232,7 @@
     <string name="msg_try_qr_instead">Search connections can fail on some phones. Scanning the QR code on the other phone always connects directly.</string>
 
     <!-- Home redesign and the compulsory setup -->
-    <string name="hero_title">Phone to phone, at full speed</string>
+    <string name="hero_title">Maximum speed file transfer</string>
     <string name="show_qr_hint">The other phone scans it</string>
     <string name="scan_qr_hint">Point at the other phone’s code</string>
     <string name="gate_title">Finish setup to start</string>
@@ -270,8 +270,8 @@
     <string name="pick_apps">Apps</string>
     <string name="pick_apks">APK files</string>
     <string name="pick_archives">ZIP and archives</string>
-    <string name="pick_folder">Send a folder</string>
-    <string name="pick_browse">Browse files</string>
+    <string name="pick_folder">Send folder</string>
+    <string name="pick_browse">All files</string>
     <string name="pick_search_hint">Search by name</string>
     <string name="pick_empty">Nothing here yet.</string>
     <string name="pick_no_access">The app cannot list these files. Allow file access in Settings, or use “Browse files”.</string>

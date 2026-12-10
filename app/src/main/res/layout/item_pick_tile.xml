@@ -37,7 +37,8 @@
         android:paddingBottom="5dp"
         android:singleLine="true"
         android:textAppearance="?attr/textAppearanceLabelSmall"
-        android:textColor="@color/white" />
+        android:textColor="@color/white"
+        android:ellipsize="end" />
 
     <View
         android:id="@+id/vSel"

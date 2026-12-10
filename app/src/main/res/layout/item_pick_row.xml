@@ -71,7 +71,8 @@
                 android:layout_height="wrap_content"
                 android:singleLine="true"
                 android:textAppearance="?attr/textAppearanceBodySmall"
-                android:textColor="?attr/colorOnSurfaceVariant" />
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:ellipsize="end" />
         </LinearLayout>
 
         <com.google.android.material.checkbox.MaterialCheckBox

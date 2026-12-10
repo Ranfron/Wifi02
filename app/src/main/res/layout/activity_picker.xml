@@ -104,7 +104,8 @@
             android:id="@+id/btnFolder"
             style="@style/Widget.App.Button.Tonal"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
             android:text="@string/pick_folder"
             app:icon="@drawable/ic_kind_folder"
@@ -115,7 +116,8 @@
             android:id="@+id/btnBrowse"
             style="@style/Widget.App.Button.Tonal"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:text="@string/pick_browse"
@@ -144,7 +146,8 @@
         android:paddingEnd="14dp"
         android:textColor="?attr/colorOnSurface"
         android:textColorHint="?attr/colorOnSurfaceVariant"
-        android:textSize="15sp" />
+        android:textSize="15sp"
+        android:ellipsize="end" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -209,13 +212,15 @@
             android:id="@+id/btnSelectAll"
             style="@style/Widget.App.Button.Text"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:text="@string/pick_select_all" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSend"
             android:layout_width="wrap_content"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
             android:layout_marginStart="6dp"
             android:enabled="false"
             android:text="@string/pick_send"

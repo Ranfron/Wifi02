@@ -191,7 +191,8 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnNearby"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="52dp"
                         android:layout_marginTop="14dp"
                         android:text="@string/setup_allow" />
                 </LinearLayout>
@@ -285,7 +286,8 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnStorage"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="52dp"
                         android:layout_marginTop="14dp"
                         android:text="@string/fast_access_button" />
                 </LinearLayout>
@@ -351,7 +353,8 @@
                         android:id="@+id/btnNotify"
                         style="@style/Widget.App.Button.Tonal"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="52dp"
                         android:layout_marginTop="14dp"
                         android:text="@string/setup_allow" />
                 </LinearLayout>
@@ -384,7 +387,8 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnContinue"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
             android:enabled="false"
             android:text="@string/setup_continue" />
     </LinearLayout>

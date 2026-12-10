@@ -67,7 +67,7 @@
     <string name="leave_title">Transfer roknein?</string>
     <string name="log_copied">Copy ho gaya.</string>
     <string name="low_band_button">Low band QR (2.4 GHz)</string>
-    <string name="main_subtitle">Do phones ke beech Wi-Fi Direct se tez file transfer. Internet ya mobile data ki zaroorat nahi.</string>
+    <string name="main_subtitle">Wi-Fi Direct se. Internet ki zaroorat nahi.</string>
     <string name="mode_compat">Compatibility mode (default band, purane phones ke saath bhi chalta hai)</string>
     <string name="mode_fast">Fast mode: 5 GHz band</string>
     <string name="mode_standard">Standard mode (5 GHz band uplabdh nahi tha)</string>
@@ -217,7 +217,7 @@
     <string name="msg_try_qr_instead">Kuch phones par search se connection nahi banta. Doosre phone ka QR code scan karne par connection seedha ban jata hai.</string>
 
     <!-- Home redesign and the compulsory setup -->
-    <string name="hero_title">Phone se phone, poori speed me</string>
+    <string name="hero_title">Maximum speed file transfer</string>
     <string name="show_qr_hint">Doosra phone ise scan karega</string>
     <string name="scan_qr_hint">Doosre phone ke code par camera rakhein</string>
     <string name="gate_title">Shuru karne ke liye setup poora karein</string>
@@ -256,7 +256,7 @@
     <string name="pick_apks">APK files</string>
     <string name="pick_archives">ZIP aur archives</string>
     <string name="pick_folder">Folder bhejein</string>
-    <string name="pick_browse">Files browse karein</string>
+    <string name="pick_browse">Sab files</string>
     <string name="pick_search_hint">Naam se dhundhein</string>
     <string name="pick_empty">Yahan abhi kuch nahi hai.</string>
     <string name="pick_no_access">App ye files nahi dikha pa raha. Settings me file access dein, ya “Files browse karein” use karein.</string>

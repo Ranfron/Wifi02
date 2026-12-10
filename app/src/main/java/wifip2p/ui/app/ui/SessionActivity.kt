@@ -20,6 +20,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -140,8 +141,10 @@ class SessionActivity : AppCompatActivity() {
 
         binding.rvPeers.layoutManager = LinearLayoutManager(this)
         binding.rvPeers.adapter = peerAdapter
+        // Status, tabs, the QR code / phone search, hints and the summary are the HEADER of the list: they scroll
+        // with the files, so a big font or a small screen can never squeeze the list or make blocks overlap.
         binding.rvTransfers.layoutManager = LinearLayoutManager(this)
-        binding.rvTransfers.adapter = transferAdapter
+        binding.rvTransfers.adapter = ConcatAdapter(StaticViewAdapter(binding.llHeader), transferAdapter)
         binding.rvUnfinished.layoutManager = LinearLayoutManager(this)
         binding.rvUnfinished.adapter = unfinishedAdapter
 
@@ -378,7 +381,8 @@ class SessionActivity : AppCompatActivity() {
         // Not connected: the connection area OR the files, as the user chooses. The files never disappear.
         val show = !connected && !filesTab
         binding.svConnect.show(show)
-        binding.llSession.show(connected || filesTab)
+        // the bottom bar (add files / disconnect) is for the files; the QR code gets the whole screen
+        binding.rowBottom.show(connected || filesTab)
         if (!show) {
             return
         }
@@ -479,14 +483,14 @@ class SessionActivity : AppCompatActivity() {
         cardIn.root.show(state.activeIn != null)
         state.activeIn?.let { showCard(cardIn, it, R.string.label_receiving) }
 
-        transferAdapter.submitList(state.items)
-        binding.rvTransfers.show(state.items.isNotEmpty())
-        binding.tvSessionEmpty.show(state.items.isEmpty() && (state.phase == Phase.CONNECTED || filesTab))
+        val showFiles = state.phase == Phase.CONNECTED || filesTab
+        transferAdapter.submitList(if (showFiles) state.items else emptyList())
+        binding.tvSessionEmpty.show(showFiles && state.items.isEmpty())
 
         // violet = going out, green = coming in
         val outCount = state.items.count { it.direction == Direction.OUT }
         val inCount = state.items.size - outCount
-        binding.rowSummary.show(state.items.isNotEmpty())
+        binding.rowSummary.show(showFiles && state.items.isNotEmpty())
         binding.pillOut.show(outCount > 0)
         binding.pillIn.show(inCount > 0)
         binding.tvSummaryOut.text = getString(R.string.summary_send, outCount)
@@ -497,8 +501,9 @@ class SessionActivity : AppCompatActivity() {
         if (activeId != null && activeId != lastScrolledItem) {
             lastScrolledItem = activeId
             val index = state.items.indexOfFirst { it.id == activeId }
-            if (index >= 0) {
-                binding.rvTransfers.scrollToPosition(index)
+            if (showFiles && index >= 0) {
+                // +1: the header is the first row of the list
+                binding.rvTransfers.scrollToPosition(index + 1)
             }
         }
     }
