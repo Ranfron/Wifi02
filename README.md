@@ -1,9 +1,17 @@
-# WifiP2P 1.3.1
+# WifiP2P 1.3.2
 
 Fast file transfer between two Android phones over **Wi-Fi Direct** - no internet, no router, no mobile data.
 Any file type, any number of files, any size. English and Hindi UI, light and dark theme.
 
 Original idea: [Android file transfer without network](https://juejin.cn/post/6844903565186596872)
+
+## What is new in 1.3.2 - clean list edges, simpler home screen
+
+* **No more washed-out band at the top and bottom of the session list.** 1.3.1 had a fading edge on the list; on a
+  dark theme it drew a half-transparent band over the first and last rows (text looked cut or dim). It is removed,
+  the list also has no overscroll glow, and `LayoutSafetyTest.listsHaveNoFadingEdge` forbids fading edges.
+* Home screen: the version chip is gone (the version is shown in Settings), and **Search for phones instead** is a
+  full-width outlined button instead of a plain text link.
 
 ## What is new in 1.3.1 - no more cut-off text, no more overlapping blocks
 
@@ -195,7 +203,7 @@ are left out.
   and download the **WifiP2P** artifact from the run page: it is a zip with **WifiP2P.apk** inside.
   (A local `assembleRelease` still names the file `app-release.apk`; only the workflow renames it.)
 
-Toolchain: AGP 9.0.0, Gradle 9.3.1, Kotlin 2.3.10, minSdk 23, compile/targetSdk 36. Version 1.3.1 (`versionCode` 5) fixes cut-off text and overlapping blocks; 1.3.0 keeps files while disconnected and binds files to phones; 1.2.0 added the send picker
+Toolchain: AGP 9.0.0, Gradle 9.3.1, Kotlin 2.3.10, minSdk 23, compile/targetSdk 36. Version 1.3.2 (`versionCode` 6) removes the washed-out list edges and simplifies the home screen; 1.3.1 fixes cut-off text and overlapping blocks; 1.3.0 keeps files while disconnected and binds files to phones; 1.2.0 added the send picker
 and folder sending; 1.1.0 was the redesign with compulsory storage access; 1.0.0 was the first release. Both can talk to each other (the wire protocol is unchanged). The package (`applicationId` and code namespace) is **`wifip2p.ui.app`**. Earlier test builds used
 a different package, so they are a separate app: uninstall them, they are not updated by this one.
 `key.jks` is the sample key of the original project - use your own keystore for a real release.

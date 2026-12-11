@@ -135,12 +135,6 @@
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="@color/white" />
 
-                    <TextView
-                        android:id="@+id/tvVersion"
-                        style="@style/Widget.App.Chip.Hero"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp" />
                 </LinearLayout>
             </FrameLayout>
 
@@ -426,11 +420,11 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnSearchPhones"
-                    style="@style/Widget.App.Button.Text"
-                    android:layout_width="wrap_content"
+                    style="@style/Widget.App.Button.Outlined"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="12dp"
+                    android:minHeight="56dp"
                     android:text="@string/search_phones"
                     app:icon="@drawable/ic_search"
                     app:iconGravity="textStart" />

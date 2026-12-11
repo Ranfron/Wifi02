@@ -110,6 +110,15 @@ class LayoutSafetyTest {
     }
 
     @Test
+    fun listsHaveNoFadingEdge() {
+        // A fading edge washes out the rows at both ends of a list: it looks like a dark or light band over the text.
+        val bad = problems { file, e ->
+            if (e.attr("requiresFadingEdge").isNotEmpty() || e.attr("fadingEdgeLength").isNotEmpty()) e.label(file) else null
+        }
+        assertTrue("Fading edges:\n" + bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test
     fun sessionScreenKeepsEverythingAboveTheListInsideTheList() {
         val root = parse(File(moduleDir, "src/main/res/layout/activity_session.xml"))
         val direct = root.children()

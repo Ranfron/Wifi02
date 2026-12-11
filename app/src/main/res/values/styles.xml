@@ -120,16 +120,6 @@
     </style>
 
     <!-- ===== Small text pieces ===== -->
-    <!-- Version chip on the header. -->
-    <style name="Widget.App.Chip.Hero" parent="">
-        <item name="android:background">@drawable/bg_pill_hero</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
-        <item name="android:paddingTop">5dp</item>
-        <item name="android:paddingBottom">5dp</item>
-        <item name="android:textAppearance">?attr/textAppearanceLabelSmall</item>
-        <item name="android:textColor">@color/white</item>
-    </style>
 
     <!-- "Connect" label on a found phone. -->
     <style name="Widget.App.Chip.Action" parent="">
