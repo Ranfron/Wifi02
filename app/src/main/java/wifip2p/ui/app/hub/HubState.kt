@@ -4,6 +4,8 @@ import wifip2p.ui.app.band.Band
 
 import wifip2p.ui.app.p2p.P2pPeer
 import wifip2p.ui.app.transfer.FileState
+import wifip2p.ui.app.transfer.StripeInfo
+import wifip2p.ui.app.usb.UsbState
 
 /**
  * HOST: this phone creates the Wi-Fi Direct group and shows the QR code (or waits to be found).
@@ -96,7 +98,11 @@ data class HubState(
     /** What the host is doing before its QR code is ready ("Group ban raha hai..."). */
     val hostBusy: String? = null,
     /** Number of files shared from another app that wait for a connection. */
-    val pendingShare: Int = 0
+    val pendingShare: Int = 0,
+    /** The big file that is moving right now uses several connections (null = one connection). */
+    val lanes: StripeInfo? = null,
+    /** What the USB port is doing: nothing, a cable without a network, or a cable that is a network. */
+    val usb: UsbState = UsbState.NONE
 )
 
 val TransferItem.isFinished: Boolean

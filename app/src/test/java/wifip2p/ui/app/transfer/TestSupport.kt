@@ -298,7 +298,13 @@ class RecordingLink : LinkListener {
 }
 
 /** One phone of a test: its own storage (staging + published folder), its own events, its own link. */
-class Phone(val name: String, val dir: File, tuning: Tuning, val deviceId: String = "") {
+class Phone(
+    val name: String,
+    val dir: File,
+    tuning: Tuning,
+    val deviceId: String = "",
+    val lanes: LaneSupport? = null
+) {
     /** Files this phone sends. */
     val sent = RecordingEvents()
 
@@ -306,14 +312,20 @@ class Phone(val name: String, val dir: File, tuning: Tuning, val deviceId: Strin
     val received = RecordingEvents()
     val link = RecordingLink()
     val store = ControlledStore(File(dir.parentFile, dir.name + "-meta"), dir)
-    val duplex = DuplexLink(name, tuning, store, sent, received, link, deviceId)
+    val duplex = DuplexLink(name, tuning, store, sent, received, link, deviceId, lanes)
 }
 
 /**
  * TCP proxy that flips one bit in the client->server stream of every connection at [flipAtByte].
  * Only the connection that carries file data is long enough to be hit.
  */
-class CorruptingProxy(private val targetPort: Int, private val flipAtByte: Long) : Closeable {
+class CorruptingProxy(
+    private val targetPort: Int,
+    private val flipAtByte: Long,
+    /** Flip a bit only on the first connection that reaches the position (a one-off glitch), not on every connection. */
+    private val once: Boolean = false
+) : Closeable {
+    private val flipped = java.util.concurrent.atomic.AtomicBoolean(false)
     private val server = ServerSocket(0)
     val port: Int get() = server.localPort
 
@@ -343,7 +355,7 @@ class CorruptingProxy(private val targetPort: Int, private val flipAtByte: Long)
                 while (true) {
                     val n = input.read(buffer)
                     if (n < 0) break
-                    if (flipAt >= 0 && flipAt >= total && flipAt < total + n) {
+                    if (flipAt >= 0 && flipAt >= total && flipAt < total + n && (!once || flipped.compareAndSet(false, true))) {
                         val i = (flipAt - total).toInt()
                         buffer[i] = (buffer[i].toInt() xor 0x01).toByte()
                     }

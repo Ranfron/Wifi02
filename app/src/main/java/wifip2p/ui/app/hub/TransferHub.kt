@@ -39,6 +39,8 @@ import wifip2p.ui.app.transfer.FileState
 import wifip2p.ui.app.transfer.Formatters
 import wifip2p.ui.app.transfer.HistoryEntry
 import wifip2p.ui.app.transfer.HistoryLog
+import wifip2p.ui.app.transfer.LaneServer
+import wifip2p.ui.app.transfer.LaneSupport
 import wifip2p.ui.app.transfer.LinkListener
 import wifip2p.ui.app.transfer.Outbox
 import wifip2p.ui.app.transfer.OutgoingEntry
@@ -48,6 +50,10 @@ import wifip2p.ui.app.transfer.SendSource
 import wifip2p.ui.app.transfer.SessionEvents
 import wifip2p.ui.app.transfer.Tuning
 import wifip2p.ui.app.transfer.describeError
+import wifip2p.ui.app.usb.AndroidLaneDialer
+import wifip2p.ui.app.usb.UsbCable
+import wifip2p.ui.app.usb.UsbLocalEndpoints
+import wifip2p.ui.app.usb.UsbState
 import wifip2p.ui.app.util.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1145,10 +1151,23 @@ class TransferHub(
         }
         stopLink()
         val name = mutableState.value.selfName.ifBlank { Build.MODEL ?: "Android" }
-        val runner = DuplexLink(name, tuning, incoming, outEvents, inEvents, linkListener, Settings.deviceId(app))
+        // Turbo: big files over several connections, and over a USB cable when it is a network. A phone with turbo
+        // off tells the other one so in its HELLO, and both stay on one connection.
+        val turbo = Settings.turbo(app)
+        val linkTuning = if (turbo) tuning else tuning.copy(maxLanes = 1)
+        val lanes = if (turbo) {
+            LaneSupport(LaneServer(linkTuning), AndroidLaneDialer(app), UsbLocalEndpoints()).also { support ->
+                support.onStripe = { info -> mutableState.update { it.copy(lanes = info) } }
+            }
+        } else {
+            null
+        }
+        val runner = DuplexLink(name, linkTuning, incoming, outEvents, inEvents, linkListener, Settings.deviceId(app), lanes)
         link = runner
         linkKey = key
         linkSource = source
+        main.removeCallbacks(usbWatch)
+        main.post(usbWatch)
         if (host || address == null) {
             runner.accessToken = (bandPlanner.phase as? HostPhase.Ready)?.nonce
             runner.startHost(Protocol.PORT)
@@ -1158,7 +1177,27 @@ class TransferHub(
         }
     }
 
+    /** While a link exists, looks every few seconds at what the USB port is doing (for the hint on the screen). */
+    private val usbWatch = object : Runnable {
+        override fun run() {
+            if (link == null) {
+                return
+            }
+            worker.execute {
+                val usb = try {
+                    UsbCable.state(app)
+                } catch (_: Exception) {
+                    UsbState.NONE
+                }
+                mutableState.update { if (it.usb == usb) it else it.copy(usb = usb) }
+            }
+            main.postDelayed(this, USB_WATCH_MS)
+        }
+    }
+
     private fun stopLink() {
+        main.removeCallbacks(usbWatch)
+        mutableState.update { if (it.lanes == null && it.usb == UsbState.NONE) it else it.copy(lanes = null, usb = UsbState.NONE) }
         link?.stop()
         link = null
         linkKey = null
@@ -1545,6 +1584,7 @@ class TransferHub(
         const val MAX_AUTO_RECONNECTS = 8
         const val CONNECT_TIMEOUT_MS = 60_000L
         const val RETRY_DELAY_MS = 2_500L
+        const val USB_WATCH_MS = 3_000L
 
         /** Where each try looks for the other phone's group: anywhere first, then only 5 GHz, then only 2.4 GHz. */
         val CONNECT_BAND_HINTS = intArrayOf(ConnectBand.AUTO, ConnectBand.FIVE_GHZ, ConnectBand.TWO_GHZ)

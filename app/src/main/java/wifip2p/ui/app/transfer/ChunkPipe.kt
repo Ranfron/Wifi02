@@ -11,6 +11,14 @@ class Chunk(capacity: Int) {
 
     @JvmField
     var length = 0
+
+    /** Position of this chunk in its file. Only the record sender uses it. */
+    @JvmField
+    var offset = 0L
+
+    /** CRC-32 of this chunk's bytes. Only the record sender uses it. */
+    @JvmField
+    var crc = 0L
 }
 
 /**

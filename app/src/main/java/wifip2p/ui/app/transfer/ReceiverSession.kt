@@ -23,7 +23,9 @@ class ReceiverSession(
     private val socket: Socket,
     private val store: IncomingStore,
     private val tuning: Tuning,
-    private val events: SessionEvents
+    private val events: SessionEvents,
+    /** Null = lanes are off, or the sender is a build that does not understand them. */
+    private val lanes: LaneSupport? = null
 ) : Closeable {
 
     private val input: InputStream = socket.getInputStream()
@@ -193,6 +195,9 @@ class ReceiverSession(
     private fun receiveInto(incoming: IncomingFile, header: FileHeader, name: String, prefix: CRC32, cancel: CancelToken) {
         var open = true
         var reported = false
+        var inbox: LaneInbox? = null
+        var reader: StripeReader? = null
+        var laneSockets: List<Socket> = emptyList()
 
         // Ends this file with a failure. The partial data is kept (resumable) or thrown away (damaged).
         fun finish(message: String, keepPartial: Boolean) {
@@ -212,10 +217,61 @@ class ReceiverSession(
             events.onFileStarted(header.index, name, header.size)
             val newBytes = header.size - offset
             val crc = CRC32() // covers only the bytes received now; the stored part is in [prefix]
-            write(FileStart(header.index, offset, prefix.value, "").toFrame())
+            // A big file comes as verified records, possibly over several connections: say where the sender can
+            // open extra ones (no addresses = none, e.g. while a bad lane is being avoided).
+            var offer: LaneOffer? = null
+            val support = lanes
+            if (support != null && newBytes >= tuning.stripeMinBytes) {
+                val canLanes = support.isUsable() && tuning.maxLanes > 1
+                val endpoints = if (canLanes) {
+                    support.local.endpoints(socket, support.server.port).take(LanePlanner.MAX_ENDPOINTS)
+                } else {
+                    emptyList()
+                }
+                val token = LaneTokens.create()
+                if (endpoints.isNotEmpty()) {
+                    inbox = support.server.expect(token, LanePlanner.MAX_LANES)
+                }
+                offer = LaneOffer(token, if (endpoints.isEmpty()) 1 else tuning.maxLanes, endpoints)
+            }
+            write(FileStart(header.index, offset, prefix.value, "", offer = offer).toFrame())
             batchBytes += offset // stored bytes count as received
 
             socket.soTimeout = tuning.stallTimeoutMs
+            if (offer != null) {
+                val begin = StripeBegin.parse(FrameIO.read(input))
+                if (begin.index != header.index) {
+                    throw ProtocolException("Out-of-order stripe start")
+                }
+                if (begin.lanes > 0) {
+                    val waiting = inbox ?: throw ProtocolException("Lanes without an offer")
+                    val arrived = waiting.awaitCount(begin.lanes, tuning.laneWaitMs)
+                        ?: throw IOException("The extra connections did not come up")
+                    laneSockets = arrived
+                    for (lane in arrived) {
+                        lane.soTimeout = tuning.stallTimeoutMs
+                    }
+                }
+                if (begin.records) {
+                    reader = StripeReader(
+                        inputs = listOf(input) + laneSockets.map { it.getInputStream() },
+                        startOffset = offset,
+                        endOffset = header.size,
+                        windowBytes = tuning.stripeWindowChunks.toLong() * tuning.chunkSize,
+                        stallTimeoutMs = tuning.stallTimeoutMs.toLong(),
+                        threadName = "wfp2p-stripe-in"
+                    ).also { it.start() }
+                    if (laneSockets.isNotEmpty()) {
+                        // a lane that arrived on one of our USB addresses is a USB lane
+                        val usbHosts = offer.endpoints.filter { it.kind == LaneKind.USB }.map { it.host }.toSet()
+                        val usb = laneSockets.count { it.localAddress?.hostAddress?.substringBefore('%') in usbHosts }
+                        support?.striping(StripeInfo(lanes = laneSockets.size + 1, usbLanes = usb, sending = false))
+                    }
+                } else if (begin.lanes > 0) {
+                    throw ProtocolException("Lanes without records")
+                }
+            }
+            val stripes = reader
             var remaining = newBytes
             var received = offset
             var storageError: IOException? = null
@@ -229,7 +285,7 @@ class ReceiverSession(
                         false
                     } else {
                         val want = minOf(chunk.data.size.toLong(), remaining).toInt()
-                        val n = FrameIO.readUpTo(input, chunk.data, want)
+                        val n = if (stripes != null) stripes.readUpTo(chunk.data, want) else FrameIO.readUpTo(input, chunk.data, want)
                         if (n < want) {
                             throw EOFException("Connection lost while receiving \"$name\"")
                         }
@@ -254,6 +310,8 @@ class ReceiverSession(
                 }
             )
             emit(header.index, name, received, header.size, force = true)
+            // The main connection's own END marker must be read before the FILE_END frame that follows it.
+            stripes?.awaitEnd(tuning.stallTimeoutMs.toLong())
             val end = FileEnd.parse(FrameIO.read(input))
             socket.soTimeout = tuning.deadAfterMs.toInt()
 
@@ -287,6 +345,10 @@ class ReceiverSession(
             events.onFileFinished(header.index, name, FileState.DONE, null, location)
             write(FileAck(header.index, true, "").toFrame())
         } catch (t: Throwable) {
+            // only a broken LANE switches striping off: a broken main link is the link's business
+            if ((reader?.failedInput ?: -1) > 0) {
+                lanes?.laneFailed(tuning.laneCoolDownMs)
+            }
             // A broken connection keeps the partial data: the sender continues from it later.
             if (open) {
                 incoming.suspend()
@@ -303,6 +365,18 @@ class ReceiverSession(
                 throw t
             }
             throw IOException(describeError(t), t)
+        } finally {
+            reader?.close()
+            laneSockets.forEach {
+                try {
+                    it.close()
+                } catch (_: IOException) {
+                }
+            }
+            if (laneSockets.isNotEmpty()) {
+                lanes?.striping(null)
+            }
+            inbox?.let { lanes?.server?.forget(it.token) }
         }
     }
 }

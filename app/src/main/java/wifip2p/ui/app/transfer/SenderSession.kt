@@ -42,7 +42,9 @@ internal fun describeError(t: Throwable): String {
 class SenderSession(
     private val socket: Socket,
     private val tuning: Tuning,
-    private val events: SessionEvents
+    private val events: SessionEvents,
+    /** Null = this build or this link does not open extra lanes. */
+    private val lanes: LaneSupport? = null
 ) : Closeable {
 
     private val input: InputStream = socket.getInputStream()
@@ -400,57 +402,110 @@ class SenderSession(
             var produced = 0L
             var sent = offset
             tracker.batchBytes += offset // the bytes the receiver already has count as done
+
+            // The receiver may have offered extra connections (lanes): open what can be opened and say how many
+            // (always answered when an offer came, even with 0, so the receiver knows what follows).
+            val openLanes = beginStripe(start.offer, index, toSend)
+            val records = openLanes.records
+            // With records every chunk carries its own CRC; the CRC of the whole body is built from them (no second pass).
+            val chunkCrc = CRC32()
+            var recordsCrc = 0L
             transferring = true
             touch()
-            synchronized(writeLock) {
-                ChunkPipe.run(
-                    pool = pool,
-                    expectedBytes = toSend,
-                    cancel = cancel,
-                    threadName = "wfp2p-read",
-                    producer = { chunk ->
-                        val remaining = toSend - produced
-                        if (remaining <= 0) {
-                            false
-                        } else {
-                            val want = minOf(chunk.data.size.toLong(), remaining).toInt()
-                            var got = 0
-                            if (!sourceDone) {
-                                got = try {
-                                    FrameIO.readUpTo(stream, chunk.data, want)
-                                } catch (_: Exception) {
-                                    -1
-                                }
-                                if (got < want) {
-                                    sourceDone = true
-                                    incomplete = true
-                                    got = maxOf(got, 0)
-                                }
-                            }
-                            // What the source could not deliver is padded with zeros: the receiver drops the
-                            // file (it is flagged incomplete) but the stream stays in sync.
-                            if (got < want) {
-                                Arrays.fill(chunk.data, got, want, 0.toByte())
-                            }
-                            crc.update(chunk.data, 0, want)
-                            chunk.length = want
-                            produced += want
-                            true
+
+            val produce: (Chunk) -> Boolean = { chunk ->
+                val remaining = toSend - produced
+                if (remaining <= 0) {
+                    false
+                } else {
+                    val want = minOf(chunk.data.size.toLong(), remaining).toInt()
+                    var got = 0
+                    if (!sourceDone) {
+                        got = try {
+                            FrameIO.readUpTo(stream, chunk.data, want)
+                        } catch (_: Exception) {
+                            -1
                         }
-                    },
-                    consumer = { chunk ->
-                        output.write(chunk.data, 0, chunk.length)
-                        sent += chunk.length
-                        tracker.batchBytes += chunk.length
-                        touch()
-                        tracker.emit(index, source.name, sent, source.size, force = false)
+                        if (got < want) {
+                            sourceDone = true
+                            incomplete = true
+                            got = maxOf(got, 0)
+                        }
                     }
-                )
+                    // What the source could not deliver is padded with zeros: the receiver drops the
+                    // file (it is flagged incomplete) but the stream stays in sync.
+                    if (got < want) {
+                        Arrays.fill(chunk.data, got, want, 0.toByte())
+                    }
+                    if (records) {
+                        chunkCrc.reset()
+                        chunkCrc.update(chunk.data, 0, want)
+                        chunk.crc = chunkCrc.value
+                        recordsCrc = Crc32Combine.combine(recordsCrc, chunk.crc, want.toLong())
+                    } else {
+                        crc.update(chunk.data, 0, want)
+                    }
+                    chunk.length = want
+                    produced += want
+                    true
+                }
             }
+
+            try {
+                if (!records) {
+                    synchronized(writeLock) {
+                        ChunkPipe.run(
+                            pool = pool,
+                            expectedBytes = toSend,
+                            cancel = cancel,
+                            threadName = "wfp2p-read",
+                            producer = produce,
+                            consumer = { chunk ->
+                                output.write(chunk.data, 0, chunk.length)
+                                sent += chunk.length
+                                tracker.batchBytes += chunk.length
+                                touch()
+                                tracker.emit(index, source.name, sent, source.size, force = false)
+                            }
+                        )
+                    }
+                } else {
+                    // Verified records over the main connection and the lanes (if any), whichever is free.
+                    val trackLock = Any()
+                    synchronized(writeLock) {
+                        StripePipe.run(
+                            outputs = listOf(output) + openLanes.sockets.map { it.getOutputStream() },
+                            chunkSize = tuning.chunkSize,
+                            bufferCount = tuning.queueDepth,
+                            startOffset = offset,
+                            cancel = cancel,
+                            threadName = "wfp2p-stripe-out",
+                            producer = produce,
+                            onWritten = { n ->
+                                synchronized(trackLock) {
+                                    sent += n
+                                    tracker.batchBytes += n
+                                    touch()
+                                    tracker.emit(index, source.name, sent, source.size, force = false)
+                                }
+                            },
+                            onAbort = { openLanes.sockets.forEach(::closeQuietly) },
+                            // only a broken LANE switches striping off: a broken main link is the link's business
+                            onWriterFailed = { i -> if (i > 0) lanes?.laneFailed(tuning.laneCoolDownMs) }
+                        )
+                    }
+                }
+            } finally {
+                openLanes.sockets.forEach(::closeQuietly)
+                if (openLanes.sockets.isNotEmpty()) {
+                    lanes?.striping(null)
+                }
+            }
+            val bodyCrc = if (records) recordsCrc else crc.value
             transferring = false
             tracker.emit(index, source.name, sent, source.size, force = true)
             // The checksum of the WHOLE file: the receiver's stored part combined with the bytes sent now.
-            val wholeCrc = Crc32Combine.combine(start.prefixCrc, crc.value, toSend)
+            val wholeCrc = Crc32Combine.combine(start.prefixCrc, bodyCrc, toSend)
             synchronized(writeLock) {
                 FrameIO.write(output, FileEnd(wholeCrc, incomplete).toFrame())
                 fileInProgress = false
@@ -482,7 +537,81 @@ class SenderSession(
         }
     }
 
+    private class OpenLanes(val sockets: List<Socket>, val usbLanes: Int, val records: Boolean)
+
+    /**
+     * Answers a lane offer: opens the lanes the plan asks for (those that fail are left out) and tells the receiver
+     * how many came up and that the file follows as verified records. Without an offer nothing is sent and the file
+     * follows as plain bytes.
+     */
+    @Throws(IOException::class)
+    private fun beginStripe(offer: LaneOffer?, index: Int, toSend: Long): OpenLanes {
+        if (offer == null) {
+            return NO_LANES
+        }
+        val support = lanes
+        var opened: List<Pair<LaneEndpoint, Socket>> = emptyList()
+        if (support != null && support.isUsable() && tuning.maxLanes > 1 && toSend >= tuning.stripeMinBytes) {
+            val acceptable = offer.endpoints.filter { it.isAcceptable(support.allowLoopback) }
+            val plan = LanePlanner.plan(acceptable, minOf(offer.maxLanes, tuning.maxLanes))
+            if (plan.isNotEmpty()) {
+                opened = dialLanes(support, plan, offer.token)
+                if (opened.isEmpty()) {
+                    // nothing could be reached (a cable that is not a network, a firewall): do not retry for every file
+                    support.laneFailed(tuning.laneCoolDownMs)
+                }
+            }
+        }
+        // a phone that has lanes switched on can always send verified records (even with no extra lane)
+        val records = support != null
+        try {
+            write(StripeBegin(index, opened.size, records).toFrame())
+        } catch (t: Throwable) {
+            opened.forEach { closeQuietly(it.second) }
+            throw t
+        }
+        val usb = opened.count { it.first.kind == LaneKind.USB }
+        if (opened.isNotEmpty()) {
+            support?.striping(StripeInfo(lanes = opened.size + 1, usbLanes = usb, sending = true))
+        }
+        return OpenLanes(opened.map { it.second }, usb, records)
+    }
+
+    /** Opens all lanes at the same time; the ones that did not make it within the timeout are dropped. */
+    private fun dialLanes(support: LaneSupport, plan: List<LaneEndpoint>, token: String): List<Pair<LaneEndpoint, Socket>> {
+        val slots = arrayOfNulls<Socket>(plan.size)
+        val latch = CountDownLatch(plan.size)
+        val abandoned = AtomicBoolean(false)
+        for ((i, endpoint) in plan.withIndex()) {
+            startThread("wfp2p-lane-dial") {
+                try {
+                    val socket = LaneClient.open(support.dialer, endpoint, token, i + 1, tuning)
+                    synchronized(slots) {
+                        if (abandoned.get()) closeQuietly(socket) else slots[i] = socket
+                    }
+                } catch (_: Throwable) {
+                    // this lane is simply not used
+                } finally {
+                    latch.countDown()
+                }
+            }
+        }
+        latch.await(tuning.laneConnectTimeoutMs + 1_000L, TimeUnit.MILLISECONDS)
+        synchronized(slots) {
+            abandoned.set(true)
+            return plan.indices.filter { slots[it] != null }.map { plan[it] to slots[it]!! }
+        }
+    }
+
+    private fun closeQuietly(socket: Socket) {
+        try {
+            socket.close()
+        } catch (_: IOException) {
+        }
+    }
+
     private companion object {
         val CLOSED = Any()
+        private val NO_LANES = OpenLanes(emptyList(), 0, false)
     }
 }

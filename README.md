@@ -1,9 +1,45 @@
-# WifiP2P 1.3.2
+# WifiP2P 1.4.1
 
 Fast file transfer between two Android phones over **Wi-Fi Direct** - no internet, no router, no mobile data.
 Any file type, any number of files, any size. English and Hindi UI, light and dark theme.
 
 Original idea: [Android file transfer without network](https://juejin.cn/post/6844903565186596872)
+
+## What is new in 1.4.1 - a damaged chunk no longer costs the whole file
+
+* **Big files travel as verified records.** Every chunk (up to 512 KB) carries its own CRC-32, checked the moment it
+  arrives, on the thread of the connection it came on (so the checking is spread over the lanes).
+* **Fail fast, keep what is good.** Before 1.4.1 a flipped bit was found only at the very end, and the whole file was
+  thrown away. Now the transfer stops at the damaged chunk, everything verified before it is kept, and the file
+  **resumes from there** by itself (it is an interruption, like a dropped link). A lane that delivered damaged data is
+  left out for two minutes. A 4 GB file with one bad chunk costs one chunk, not 4 GB.
+* **Also with one connection.** Turbo on, but no extra lane (turbo with one connection, or lanes switched off for a
+  while): the file still travels as verified records over the main connection.
+* The whole-file CRC-32 at the end stays as the final check of what was actually written to disk.
+* **Wire:** records have a 16-byte header (offset, length, CRC-32). 1.4.1 says so in its HELLO (`CAP_VERIFIED`) and uses
+  lanes only with phones that say the same: a 1.4.0 preview build or a 1.3.x build gets one plain connection (checked
+  between the real builds, in separate processes).
+* **Why not BLAKE3 / a Merkle tree?** Looked at carefully, measured, and left out for now: see
+  [`docs/TURBO.md`](docs/TURBO.md#why-not-blake3-merkle-tree--bao-verified-streaming) and `tools/hashbench`.
+
+## What is new in 1.4.0 - Turbo: several connections at once, and the USB cable
+
+* **Big files use several connections at once** ("lanes"). One TCP connection often leaves part of a Wi-Fi Direct
+  link unused. A file of 16 MB or more (or the rest of it, when it resumes) is now spread over the main connection
+  and up to three extra ones: the sender reads the file in order, each connection takes the next chunk whenever it
+  is free, and the receiver puts the chunks back in order. A fast connection simply takes more chunks than a slow one.
+  Checksum, resume, storage and the "only whole files appear" rule work exactly as before.
+* **A USB cable makes it faster still.** When the two phones are joined by a cable and **USB tethering** is on (on
+  either phone), the cable is one more network. Big files then send about half of their lanes over the cable. The
+  app cannot switch tethering on by itself: while a cable is plugged in, the session screen shows a hint, and a tap
+  opens the system tethering screen. Nothing is needed on the screen otherwise: it all happens when a big file starts.
+* **Still no questions.** Once the phones are connected, either side can send anything, as before. A lane joins
+  only with a one-time token that was sent over the already connected link, so a stranger on the same network cannot
+  inject data, and the sender only ever dials local-network addresses.
+* **Compatible with 1.3.x.** The protocol version is unchanged; the new fields sit at the end of existing frames,
+  which old builds ignore. A 1.4 phone talking to a 1.3 phone simply stays on one connection (tested between the two
+  real builds, in both directions). *Settings -> Turbo* switches it off.
+* Details, the wire format and the limits of the USB part: [`docs/TURBO.md`](docs/TURBO.md).
 
 ## What is new in 1.3.2 - clean list edges, simpler home screen
 
@@ -227,7 +263,9 @@ not measured here.
 ## Structure
 
 ```
-transfer/   pure Kotlin engine (no Android classes): protocol, sender, receiver, pipelined copy, link runner
+transfer/   pure Kotlin engine (no Android classes): protocol, sender, receiver, pipelined copy, link runner,
+            lanes (Lanes.kt: listener, planner, dialer interfaces) and striping (Stripe.kt: parallel writers, in-order reader)
+usb/        the cable: finds the USB network (UsbNet, pure), binds lanes to it on Android (AndroidLaneDialer), cable hint
 p2p/        Wi-Fi Direct controller (5 GHz group, discovery, connect, cleanup)
 hub/        process-wide session state (StateFlow) - survives rotation, owns P2P + link
 service/    foreground service: notification, wake lock, Wi-Fi lock
@@ -264,15 +302,25 @@ Only private (local-network) addresses are accepted, so a scanned code can never
 
 ## Tests
 
-`app/src/test` contains about 85 JVM tests (`./gradlew test`) that run the real engine over TCP sockets on localhost:
+`app/src/test` contains 225 JVM tests (`./gradlew test`) that run the real engine over TCP sockets on localhost:
 bit-exact transfer in both directions and simultaneously, cancel in one direction while the other keeps running,
 corruption detection (a flipped bit is caught and only that file fails), automatic reconnect, partial-file cleanup,
 refused batches (no storage), unreadable files, stalled receiver watchdog, a second phone being refused,
-hostile peers (protocol violations, path traversal), 300 small files. The QR payload is tested end to end with the real
+hostile peers (protocol violations, path traversal), 300 small files. Lanes have their own tests: the in-order reader
+(unequal and out-of-order records, a full window never deadlocks, every malformed record is refused), the parallel
+writers (a fast lane takes more chunks, a broken lane is reported), the lane listener (wrong or spent tokens are
+refused), and the whole link with lanes (both directions, resume after a cut, a flipped bit on a lane, a lane that
+breaks, a phone without lanes, a cable that cannot be reached). The QR payload is tested end to end with the real
 ZXing library (rotation, low resolution, camera row padding) and with hostile input.
 
 ## Known limits
 
+* **Turbo is untested on real phones in this repository's history.** The engine is tested over localhost sockets (and
+  between the real 1.3.2 and 1.4.0 builds in separate processes). How much faster a pair of phones gets depends on the
+  phones: measure it, and switch Turbo off in Settings if a pair behaves worse.
+* **The USB lane needs a network on the cable.** USB tethering must be on, and the phone that gets its address from the
+  cable (the USB *host*) must treat USB Ethernet as a network, which newer Android versions do and older ones often do
+  not. Without that, the cable is simply not used and everything stays on Wi-Fi. See `docs/TURBO.md`.
 * Wi-Fi Direct behaviour differs between phone makers; the 5 GHz request falls back to the default group automatically.
 * The progress notification needs the notification permission on Android 13+ (the transfer works without it).
 * *All files access* (`MANAGE_EXTERNAL_STORAGE`) is a restricted permission on Google Play: it is only allowed for

@@ -34,7 +34,19 @@ data class Tuning(
     val deadAfterMs: Long = 20_000,
     /** Reconnect delay: starts at [reconnectMinMs], doubles up to [reconnectMaxMs]. */
     val reconnectMinMs: Long = 400,
-    val reconnectMaxMs: Long = 4_000
+    val reconnectMaxMs: Long = 4_000,
+    /** Most connections one file is spread over (the main one included). 1 switches striping off. */
+    val maxLanes: Int = 4,
+    /** A file (or its rest, when resumed) smaller than this goes over the main connection alone: lanes would cost more than they win. */
+    val stripeMinBytes: Long = 16L * 1024 * 1024,
+    /** How long the sender waits for one lane to connect before it goes on with the lanes it has. */
+    val laneConnectTimeoutMs: Int = 2_500,
+    /** How long the receiver waits for the lanes the sender announced. */
+    val laneWaitMs: Long = 6_000,
+    /** How many chunks the receiver may hold out of order, per file. */
+    val stripeWindowChunks: Int = 16,
+    /** After a lane broke, striping stays off for this long, so a bad lane cannot make every retry fail. */
+    val laneCoolDownMs: Long = 120_000
 )
 
 class CancelledException(message: String = "Cancelled") : IOException(message)

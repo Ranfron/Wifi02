@@ -21,11 +21,12 @@ object Handshake {
         deviceName: String,
         timeoutMs: Int,
         token: String = "",
-        deviceId: String = ""
+        deviceId: String = "",
+        caps: Int = 0
     ): Hello {
         val expected = Protocol.complementOf(myRole) ?: throw ProtocolException("Invalid role")
         socket.soTimeout = timeoutMs
-        FrameIO.write(socket.getOutputStream(), Hello(myRole, deviceName, token = token, deviceId = deviceId).toFrame())
+        FrameIO.write(socket.getOutputStream(), Hello(myRole, deviceName, token = token, deviceId = deviceId, caps = caps).toFrame())
         val host = Hello.parse(FrameIO.read(socket.getInputStream()))
         if (host.role != expected) {
             throw ProtocolException("The other phone answered with an unexpected role")
@@ -45,6 +46,7 @@ object Handshake {
         timeoutMs: Int,
         tokenOk: (String) -> Boolean,
         deviceId: String = "",
+        caps: Int = 0,
         admit: () -> Boolean
     ): Hello {
         socket.soTimeout = timeoutMs
@@ -56,7 +58,7 @@ object Handshake {
         if (!admit()) {
             throw IOException("Another phone is already connected")
         }
-        FrameIO.write(socket.getOutputStream(), Hello(myRole, deviceName, deviceId = deviceId).toFrame())
+        FrameIO.write(socket.getOutputStream(), Hello(myRole, deviceName, deviceId = deviceId, caps = caps).toFrame())
         socket.soTimeout = 0
         return guest
     }

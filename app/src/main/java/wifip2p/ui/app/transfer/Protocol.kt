@@ -45,6 +45,22 @@ object Protocol {
     const val TYPE_FILE_START = 8
     const val TYPE_HEARTBEAT = 9
 
+    /** Sender -> receiver, right after FILE_START when the receiver offered lanes (see [StripeBegin]). */
+    const val TYPE_STRIPE_BEGIN = 10
+
+    /** HELLO capability bits. The field is optional, so builds before 1.4.0 simply do not have any. */
+    const val CAP_LANES = 1
+
+    /**
+     * Big files travel as VERIFIED records (each with its own CRC-32), so a damaged chunk is caught at once and the
+     * file resumes from the last verified byte instead of being thrown away. Lanes (1.4.0 preview builds had only
+     * [CAP_LANES], with unverified records) are used only with peers that have this bit.
+     */
+    const val CAP_VERIFIED = 2
+
+    /** Lanes and verified records are used only with a peer that says so. */
+    fun supportsVerifiedRecords(peerCaps: Int): Boolean = peerCaps and CAP_VERIFIED != 0
+
     const val MAX_PAYLOAD = 64 * 1024
     const val MAX_FILES_PER_BATCH = 1_000_000
     const val MAX_NAME_CHARS = 255
@@ -160,7 +176,12 @@ data class Hello(
      * that belongs to one phone is never sent to the other. Builds before 1.3.0 do not send it (empty);
      * they ignore it when they receive it, because it is the last field of the frame.
      */
-    val deviceId: String = ""
+    val deviceId: String = "",
+    /**
+     * What this build can do beyond the base protocol ([Protocol.CAP_LANES], ...). Last field of the frame, after
+     * [deviceId]: builds before 1.4.0 do not read it, and send none (0), so both sides fall back to one connection.
+     */
+    val caps: Int = 0
 ) {
 
     fun toFrame(): Frame = Frame(Protocol.TYPE_HELLO, encode {
@@ -170,6 +191,7 @@ data class Hello(
         it.writeUTF(deviceName.take(64))
         it.writeUTF(token.take(32))
         it.writeUTF(deviceId.take(Protocol.MAX_DEVICE_ID_CHARS))
+        it.writeInt(caps)
     })
 
     companion object {
@@ -186,7 +208,8 @@ data class Hello(
             val token = it.readUTF()
             // absent in the HELLO of older builds
             val deviceId = if (it.available() > 0) it.readUTF().take(Protocol.MAX_DEVICE_ID_CHARS) else ""
-            Hello(role = role, deviceName = name, version = version, token = token, deviceId = deviceId)
+            val caps = if (it.available() >= 4) it.readInt() else 0
+            Hello(role = role, deviceName = name, version = version, token = token, deviceId = deviceId, caps = caps)
         }
     }
 }
@@ -272,7 +295,12 @@ data class FileStart(
     val prefixCrc: Long = 0L,
     val refusal: String = "",
     /** The file is already complete on the receiving phone: no bytes are sent for it. */
-    val alreadyStored: Boolean = false
+    val alreadyStored: Boolean = false,
+    /**
+     * Optional, last field: the receiver can take this file over several connections ("lanes") and says where the
+     * sender may open them. Builds before 1.4.0 do not read it and never send it, so they stay on one connection.
+     */
+    val offer: LaneOffer? = null
 ) {
 
     val accepted: Boolean
@@ -284,6 +312,18 @@ data class FileStart(
         it.writeInt(prefixCrc.toInt())
         it.writeUTF(refusal.take(300))
         it.writeBoolean(alreadyStored)
+        it.writeBoolean(offer != null)
+        if (offer != null) {
+            it.writeUTF(offer.token.take(LaneTokens.LENGTH))
+            it.writeByte(offer.maxLanes.coerceIn(1, LanePlanner.MAX_LANES))
+            val endpoints = offer.endpoints.take(LanePlanner.MAX_ENDPOINTS)
+            it.writeByte(endpoints.size)
+            for (e in endpoints) {
+                it.writeUTF(e.host.take(64))
+                it.writeShort(e.port)
+                it.writeByte(e.kind.code)
+            }
+        }
     })
 
     companion object {
@@ -296,7 +336,55 @@ data class FileStart(
             if (index < 0 || offset < 0) {
                 throw ProtocolException("Invalid file start")
             }
-            FileStart(index, offset, prefixCrc, refusal, alreadyStored)
+            var offer: LaneOffer? = null
+            if (it.available() > 0 && it.readBoolean()) {
+                val token = it.readUTF()
+                val maxLanes = it.readUnsignedByte()
+                val count = it.readUnsignedByte()
+                if (!LaneTokens.isValid(token) || maxLanes !in 1..LanePlanner.MAX_LANES || count > LanePlanner.MAX_ENDPOINTS) {
+                    throw ProtocolException("Invalid lane offer")
+                }
+                val endpoints = ArrayList<LaneEndpoint>(count)
+                repeat(count) {_ ->
+                    val host = it.readUTF()
+                    val port = it.readUnsignedShort()
+                    val kind = LaneKind.fromCode(it.readUnsignedByte())
+                    endpoints.add(LaneEndpoint(host, port, kind))
+                }
+                offer = LaneOffer(token, maxLanes, endpoints)
+            }
+            FileStart(index, offset, prefixCrc, refusal, alreadyStored, offer)
+        }
+    }
+}
+
+/**
+ * Sender -> receiver, straight after a FILE_START that carried a [LaneOffer]: how many extra lanes the sender managed
+ * to open ([lanes], 0 = none) and whether the file follows as verified records ([records], see [StripeIO]) - spread
+ * over this connection and the lanes - or as plain bytes on this connection, as before.
+ */
+data class StripeBegin(
+    val index: Int,
+    val lanes: Int,
+    /** The file follows as verified records on this connection (and the lanes); false = plain bytes, as before. */
+    val records: Boolean = false
+) {
+
+    fun toFrame(): Frame = Frame(Protocol.TYPE_STRIPE_BEGIN, encode {
+        it.writeInt(index)
+        it.writeByte(lanes)
+        it.writeBoolean(records)
+    })
+
+    companion object {
+        fun parse(frame: Frame): StripeBegin = decode(frame, Protocol.TYPE_STRIPE_BEGIN) {
+            val index = it.readInt()
+            val lanes = it.readUnsignedByte()
+            val records = it.available() > 0 && it.readBoolean()
+            if (index < 0 || lanes > LanePlanner.MAX_LANES) {
+                throw ProtocolException("Invalid stripe start")
+            }
+            StripeBegin(index, lanes, records)
         }
     }
 }

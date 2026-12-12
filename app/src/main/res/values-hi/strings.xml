@@ -310,4 +310,12 @@
     <string name="row_waiting_any">फ़ोन जुड़ने का इंतज़ार</string>
     <string name="row_for_phone">%1$s के लिए</string>
     <string name="action_send_here">इस फ़ोन को भेजें</string>
+
+    <!-- टर्बो: बड़ी फ़ाइलें कई कनेक्शन से, और USB केबल से -->
+    <string name="turbo_lanes">⚡ टर्बो: %1$d कनेक्शन</string>
+    <string name="turbo_lanes_usb">⚡ टर्बो: %1$d कनेक्शन, %2$d USB केबल से</string>
+    <string name="turbo_usb_ready">⚡ USB केबल नेटवर्क तैयार है। बड़ी फ़ाइलें इसका भी इस्तेमाल करेंगी।</string>
+    <string name="turbo_usb_hint">USB केबल मिली। केबल की स्पीड के लिए किसी एक फ़ोन में USB टेदरिंग चालू करें (यहाँ टैप करें)।</string>
+    <string name="settings_turbo">टर्बो (कई कनेक्शन + USB)</string>
+    <string name="settings_turbo_hint">बड़ी फ़ाइलें एक साथ कई कनेक्शन से भेजी जाती हैं, और USB टेदरिंग चालू होने पर USB केबल से भी। अगले कनेक्शन से लागू होगा।</string>
 </resources>

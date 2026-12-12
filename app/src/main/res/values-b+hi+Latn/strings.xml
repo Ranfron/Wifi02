@@ -294,4 +294,12 @@
     <string name="row_waiting_any">Phone judne ka intezaar</string>
     <string name="row_for_phone">%1$s ke liye</string>
     <string name="action_send_here">Is phone ko bhejein</string>
+
+    <!-- Turbo: badi files kai connection se, aur USB cable se -->
+    <string name="turbo_lanes">⚡ Turbo: %1$d connection</string>
+    <string name="turbo_lanes_usb">⚡ Turbo: %1$d connection, %2$d USB cable se</string>
+    <string name="turbo_usb_ready">⚡ USB cable network ready hai. Badi files isse bhi jayengi.</string>
+    <string name="turbo_usb_hint">USB cable mili. Cable ki speed ke liye kisi ek phone me USB tethering chalu karein (yahan tap karein).</string>
+    <string name="settings_turbo">Turbo (kai connection + USB)</string>
+    <string name="settings_turbo_hint">Badi files ek saath kai connection se bheji jati hain, aur USB tethering chalu ho to USB cable se bhi. Agle connection se lagu hoga.</string>
 </resources>

@@ -39,8 +39,13 @@ class DuplexLink(
     inRaw: SessionEvents,
     private val listener: LinkListener,
     /** This installation's id, sent in the HELLO ("" = none). */
-    private val deviceId: String = ""
+    private val deviceId: String = "",
+    /** Lets big files use several connections, USB included. Null = one connection per direction, as before. */
+    private val lanes: LaneSupport? = null
 ) {
+    /** What this build tells the other phone it can do. */
+    private val myCaps: Int = if (lanes != null) Protocol.CAP_LANES or Protocol.CAP_VERIFIED else 0
+
     // The app's callbacks are guarded: an exception in the UI is reported, never allowed to break the link.
     private val outEvents = GuardedEvents(outRaw, ::reportInternal)
     private val inEvents = GuardedEvents(inRaw, ::reportInternal)
@@ -76,11 +81,13 @@ class DuplexLink(
 
     /** Group owner side: wait for the other phone. */
     fun startHost(port: Int = Protocol.PORT) {
+        lanes?.server?.start()
         startThread("wfp2p-host") { hostLoop(port) }
     }
 
     /** Client side: connect both channels to the host at [address]. */
     fun startGuest(address: String, port: Int = Protocol.PORT) {
+        lanes?.server?.start()
         startThread("wfp2p-guest-send") { guestLoop(ChannelDirection.SEND, address, port) }
         startThread("wfp2p-guest-receive") { guestLoop(ChannelDirection.RECEIVE, address, port) }
     }
@@ -95,6 +102,7 @@ class DuplexLink(
         closeQuietly(sendSlot.socket.get())
         closeQuietly(receiveSlot.socket.get())
         sendExecutor.shutdownNow()
+        lanes?.server?.close()
     }
 
     /**
@@ -189,7 +197,8 @@ class DuplexLink(
                 deviceName,
                 tuning.handshakeTimeoutMs,
                 tokenOk = { token -> token.isEmpty() || accessToken == null || token == accessToken },
-                deviceId = deviceId
+                deviceId = deviceId,
+                caps = myCaps
             ) {
                 admission.admit(socket.inetAddress)
             }
@@ -221,7 +230,7 @@ class DuplexLink(
                 socket.connect(InetSocketAddress(address, port), tuning.connectTimeoutMs)
                 SocketOptions.apply(socket, tuning)
                 val myRole = if (direction == ChannelDirection.SEND) Protocol.ROLE_SENDER else Protocol.ROLE_RECEIVER
-                host = Handshake.asGuest(socket, myRole, deviceName, tuning.handshakeTimeoutMs, guestToken, deviceId)
+                host = Handshake.asGuest(socket, myRole, deviceName, tuning.handshakeTimeoutMs, guestToken, deviceId, myCaps)
                 attempts = 0
             } catch (_: VersionMismatchException) {
                 closeQuietly(socket)
@@ -270,7 +279,7 @@ class DuplexLink(
         closeQuietly(slot.socket.getAndSet(socket)) // the newest connection wins
         val cancel = CancelToken()
         slot.cancel = cancel
-        val session = SenderSession(socket, tuning, outEvents)
+        val session = SenderSession(socket, tuning, outEvents, lanesFor(peer))
         admission.opened()
         try {
             session.start()
@@ -304,7 +313,7 @@ class DuplexLink(
         closeQuietly(slot.socket.getAndSet(socket))
         val cancel = CancelToken()
         slot.cancel = cancel
-        val session = ReceiverSession(socket, store, tuning, inEvents)
+        val session = ReceiverSession(socket, store, tuning, inEvents, lanesFor(peer))
         admission.opened()
         try {
             if (current()) {
@@ -321,6 +330,14 @@ class DuplexLink(
             closeQuietly(socket)
         }
     }
+
+    /**
+     * Lanes and verified records are used with a peer only when it said in its HELLO that it understands them. Builds
+     * before 1.4.0 say nothing; the 1.4.0 preview said "lanes" but not "verified" (its records had no checksum) and is
+     * treated like an old build: its files go over one plain connection.
+     */
+    private fun lanesFor(peer: Hello): LaneSupport? =
+        if (Protocol.supportsVerifiedRecords(peer.caps)) lanes else null
 
     private fun describe(t: Throwable): String = if (t is EOFException) "Connection closed" else describeError(t)
 

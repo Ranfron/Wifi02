@@ -6,6 +6,7 @@ import android.content.Context
 object Settings {
     private const val FILE = "settings"
     private const val KEY_FAST_MODE = "fast_mode"
+    private const val KEY_TURBO = "turbo"
     private const val KEY_LANGUAGE = "language"
     private const val KEY_DEVICE_ID = "device_id"
 
@@ -46,5 +47,17 @@ object Settings {
 
     fun setFastMode(context: Context, enabled: Boolean) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_FAST_MODE, enabled).apply()
+    }
+
+    /**
+     * Turbo: big files go over several connections at once, and over a USB cable when USB tethering is on.
+     * On by default; it only takes effect when both phones have it (a phone without it simply stays on one connection).
+     */
+    fun turbo(context: Context): Boolean {
+        return context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_TURBO, true)
+    }
+
+    fun setTurbo(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_TURBO, enabled).apply()
     }
 }

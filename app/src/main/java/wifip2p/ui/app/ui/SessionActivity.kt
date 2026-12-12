@@ -37,6 +37,8 @@ import wifip2p.ui.app.hub.SendItem
 import wifip2p.ui.app.hub.TransferHub
 import wifip2p.ui.app.hub.TransferItem
 import wifip2p.ui.app.hub.transferring
+import wifip2p.ui.app.usb.UsbCable
+import wifip2p.ui.app.usb.UsbState
 import wifip2p.ui.app.p2p.P2pPeer
 import wifip2p.ui.app.qr.QrBitmap
 import wifip2p.ui.app.storage.FileOpener
@@ -150,6 +152,15 @@ class SessionActivity : AppCompatActivity() {
 
         binding.btnScan.setOnClickListener { scanner.launch(Intent(this, ScanActivity::class.java)) }
         binding.btnSearch.setOnClickListener { hub.discoverPeers() }
+        binding.tvTurbo.setOnClickListener {
+            if (hub.state.value.usb == UsbState.CABLE) {
+                try {
+                    startActivity(UsbCable.tetherSettings())
+                } catch (_: Exception) {
+                    // some phones have no such screen: the hint text still says what to do
+                }
+            }
+        }
         binding.btnDisconnect.setOnClickListener { hub.disconnect() }
         binding.btnSendFiles.setOnClickListener { sendPicker.launch(Intent(this, PickerActivity::class.java)) }
         binding.btnLowBand.setOnClickListener { transferHub().requestLowBand() }
@@ -330,6 +341,7 @@ class SessionActivity : AppCompatActivity() {
         }
         binding.tvStatusTitle.text = title
         binding.tvStatusDetail.text = detail
+        renderTurbo(state)
         binding.progressBusy.show(
             state.discovering || state.phase == Phase.PREPARING || state.phase == Phase.CONNECTING
         )
@@ -338,6 +350,22 @@ class SessionActivity : AppCompatActivity() {
         } else {
             null
         }
+    }
+
+    /** Under the status: how many connections the moving big file uses, or the hint to switch on USB tethering. */
+    private fun renderTurbo(state: HubState) {
+        val lanes = state.lanes
+        val text = when {
+            state.phase != Phase.CONNECTED -> null
+            lanes != null && lanes.usbLanes > 0 -> getString(R.string.turbo_lanes_usb, lanes.lanes, lanes.usbLanes)
+            lanes != null -> getString(R.string.turbo_lanes, lanes.lanes)
+            state.usb == UsbState.NETWORK -> getString(R.string.turbo_usb_ready)
+            state.usb == UsbState.CABLE -> getString(R.string.turbo_usb_hint)
+            else -> null
+        }
+        binding.tvTurbo.text = text
+        binding.tvTurbo.visibility = if (text == null) View.GONE else View.VISIBLE
+        binding.tvTurbo.isClickable = state.usb == UsbState.CABLE && lanes == null
     }
 
     private fun renderBanner(state: HubState) {

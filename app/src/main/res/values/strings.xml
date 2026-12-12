@@ -309,4 +309,12 @@
     <string name="row_waiting_any">Waiting for a phone to connect</string>
     <string name="row_for_phone">For %1$s</string>
     <string name="action_send_here">Send to this phone</string>
+
+    <!-- Turbo: big files over several connections, and over a USB cable -->
+    <string name="turbo_lanes">⚡ Turbo: %1$d connections</string>
+    <string name="turbo_lanes_usb">⚡ Turbo: %1$d connections, %2$d over the USB cable</string>
+    <string name="turbo_usb_ready">⚡ USB cable network is ready. Big files will use it as well.</string>
+    <string name="turbo_usb_hint">USB cable found. For cable speed, switch on USB tethering on one phone (tap here).</string>
+    <string name="settings_turbo">Turbo (several connections + USB)</string>
+    <string name="settings_turbo_hint">Big files are sent over several connections at once, and over a USB cable when USB tethering is on. Takes effect at the next connection.</string>
 </resources>

@@ -58,6 +58,13 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        binding.cbTurbo.isChecked = Settings.turbo(this)
+        binding.cbTurbo.setOnCheckedChangeListener { _, checked ->
+            if (checked != Settings.turbo(this)) {
+                Settings.setTurbo(this, checked)
+            }
+        }
+
         binding.btnFastAccess.setOnClickListener { SystemChecks.openStorageSettings(this) }
         binding.btnWifiInfo.setOnClickListener { showWifiInfo() }
         binding.tvVersion.text = getString(R.string.app_version, appVersion())
