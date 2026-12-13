@@ -213,7 +213,11 @@ class SessionActivity : AppCompatActivity() {
             return
         }
         sessionStarted = true
-        hub.begin(role)
+        if (role == Role.HOST && intent.getBooleanExtra(EXTRA_LAN, false)) {
+            hub.beginLanHost() // hotspot / same Wi-Fi / cable: no Wi-Fi Direct group
+        } else {
+            hub.begin(role)
+        }
         lastMessageId = hub.state.value.message?.id ?: 0L
         if (intent.getBooleanExtra(EXTRA_SEARCH, false) && role == Role.JOIN) {
             hub.discoverPeers()
@@ -359,6 +363,7 @@ class SessionActivity : AppCompatActivity() {
             state.phase != Phase.CONNECTED -> null
             lanes != null && lanes.usbLanes > 0 -> getString(R.string.turbo_lanes_usb, lanes.lanes, lanes.usbLanes)
             lanes != null -> getString(R.string.turbo_lanes, lanes.lanes)
+            state.laneReport != null -> state.laneReport
             state.usb == UsbState.NETWORK -> getString(R.string.turbo_usb_ready)
             state.usb == UsbState.CABLE -> getString(R.string.turbo_usb_hint)
             else -> null
@@ -471,7 +476,12 @@ class SessionActivity : AppCompatActivity() {
             }
             binding.tvQrCaption.setText(R.string.qr_caption)
             binding.tvQrNetwork.text = getString(R.string.qr_network, qr.ssid)
-            binding.tvQrNote.text = listOfNotNull(getString(bandLabel(qr.band)), qr.note).joinToString("\n")
+            // a Wi-Fi Direct group has a band; a hotspot / same-Wi-Fi code has only its own note
+            binding.tvQrNote.text = if (state.lan) {
+                qr.note.orEmpty()
+            } else {
+                listOfNotNull(getString(bandLabel(qr.band)), qr.note).joinToString("\n")
+            }
         }
         if (qr == null && state.role == Role.HOST && state.hostBusy != null) {
             binding.tvQrCaption.text = state.hostBusy
@@ -672,13 +682,15 @@ class SessionActivity : AppCompatActivity() {
         const val EXTRA_ROLE = "role"
         private const val UNFINISHED_ON_SCREEN = 3
         const val EXTRA_SEARCH = "search"
+        const val EXTRA_LAN = "lan"
         private const val QR_SIZE_PX = 800
 
-        fun start(context: android.content.Context, role: Role, startSearch: Boolean = false) {
+        fun start(context: android.content.Context, role: Role, startSearch: Boolean = false, lan: Boolean = false) {
             context.startActivity(
                 Intent(context, SessionActivity::class.java)
                     .putExtra(EXTRA_ROLE, role.name)
                     .putExtra(EXTRA_SEARCH, startSearch)
+                    .putExtra(EXTRA_LAN, lan)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }

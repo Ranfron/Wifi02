@@ -198,6 +198,8 @@ class ReceiverSession(
         var inbox: LaneInbox? = null
         var reader: StripeReader? = null
         var laneSockets: List<Socket> = emptyList()
+        var laneKinds: List<LaneKind> = emptyList()
+        var stripeStartedAt = 0L
 
         // Ends this file with a failure. The partial data is kept (resumable) or thrown away (damaged).
         fun finish(message: String, keepPartial: Boolean) {
@@ -264,7 +266,11 @@ class ReceiverSession(
                     if (laneSockets.isNotEmpty()) {
                         // a lane that arrived on one of our USB addresses is a USB lane
                         val usbHosts = offer.endpoints.filter { it.kind == LaneKind.USB }.map { it.host }.toSet()
-                        val usb = laneSockets.count { it.localAddress?.hostAddress?.substringBefore('%') in usbHosts }
+                        laneKinds = laneSockets.map {
+                            if (it.localAddress?.hostAddress?.substringBefore('%') in usbHosts) LaneKind.USB else LaneKind.DIRECT
+                        }
+                        val usb = laneKinds.count { it == LaneKind.USB }
+                        stripeStartedAt = System.nanoTime()
                         support?.striping(StripeInfo(lanes = laneSockets.size + 1, usbLanes = usb, sending = false))
                     }
                 } else if (begin.lanes > 0) {
@@ -312,6 +318,17 @@ class ReceiverSession(
             emit(header.index, name, received, header.size, force = true)
             // The main connection's own END marker must be read before the FILE_END frame that follows it.
             stripes?.awaitEnd(tuning.stallTimeoutMs.toLong())
+            if (stripes != null && laneSockets.isNotEmpty()) {
+                lanes?.reported(
+                    StripeReport(
+                        lanes = stripes.bytesPerInput().mapIndexed { i, bytes -> LaneStat(if (i == 0) LaneKind.DIRECT else laneKinds.getOrElse(i - 1) { LaneKind.DIRECT }, bytes) },
+                        millis = (System.nanoTime() - stripeStartedAt) / 1_000_000,
+                        peakBufferedBytes = stripes.peakBufferedBytes,
+                        windowBytes = tuning.stripeWindowChunks.toLong() * tuning.chunkSize,
+                        sending = false
+                    )
+                )
+            }
             val end = FileEnd.parse(FrameIO.read(input))
             socket.soTimeout = tuning.deadAfterMs.toInt()
 

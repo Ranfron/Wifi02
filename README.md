@@ -1,9 +1,27 @@
-# WifiP2P 1.4.1
+# WifiP2P 1.5.0
 
 Fast file transfer between two Android phones over **Wi-Fi Direct** - no internet, no router, no mobile data.
 Any file type, any number of files, any size. English and Hindi UI, light and dark theme.
 
 Original idea: [Android file transfer without network](https://juejin.cn/post/6844903565186596872)
+
+## What is new in 1.5.0 - hotspot / same Wi-Fi mode, and a report of where the speed goes
+
+* **Connect over a network both phones are already on.** New button on the home screen: *Hotspot or same Wi-Fi: show QR*.
+  Use it when one phone has its hotspot on and the other joined it, when both are on the same Wi-Fi, or when they are
+  joined by a USB cable with tethering. No Wi-Fi Direct group is created (that could even drop the hotspot connection).
+  The other phone uses the normal **Join -> Scan QR**: it recognises both kinds of code. After connecting it is the same
+  link as always: both phones send and receive, turbo, verified records, resume.
+* **The QR carries all addresses of the host** (its hotspot, its Wi-Fi, a cable) and a one-time token. The scanning phone
+  connects to the one that lies in a network it is on as well, and sends its traffic through that network (Android would
+  otherwise prefer mobile data when a hotspot has no internet).
+* **A network anybody can join needs a strict door.** On Wi-Fi Direct the invitation vouches for the guest; on a hotspot
+  or router nobody does. So a phone that hosts this way refuses every guest without the exact 16-character token, shows
+  no warning for strangers, and the code is new for every session (`docs/LAN.md`).
+* **Where does the speed go?** After a big file that used several connections, the session screen shows how fast each
+  connection was ("main 18.2 · lane 1 21.0 · USB 64.3", MB/s). Use it on your two phones before tuning anything.
+* Research notes (SMUFF, ACK reduction, BBR, zero-copy, lane scheduling) are in `docs/TURBO.md`: what was checked, what
+  applies to this app and what does not.
 
 ## What is new in 1.4.1 - a damaged chunk no longer costs the whole file
 
@@ -302,7 +320,7 @@ Only private (local-network) addresses are accepted, so a scanned code can never
 
 ## Tests
 
-`app/src/test` contains 225 JVM tests (`./gradlew test`) that run the real engine over TCP sockets on localhost:
+`app/src/test` contains 257 JVM tests (`./gradlew test`) that run the real engine over TCP sockets on localhost:
 bit-exact transfer in both directions and simultaneously, cancel in one direction while the other keeps running,
 corruption detection (a flipped bit is caught and only that file fails), automatic reconnect, partial-file cleanup,
 refused batches (no storage), unreadable files, stalled receiver watchdog, a second phone being refused,

@@ -451,6 +451,8 @@ class SenderSession(
                 }
             }
 
+            var carriedBytes: LongArray? = null
+            val stripeStartedAt = System.nanoTime()
             try {
                 if (!records) {
                     synchronized(writeLock) {
@@ -472,7 +474,7 @@ class SenderSession(
                 } else {
                     // Verified records over the main connection and the lanes (if any), whichever is free.
                     val trackLock = Any()
-                    synchronized(writeLock) {
+                    carriedBytes = synchronized(writeLock) {
                         StripePipe.run(
                             outputs = listOf(output) + openLanes.sockets.map { it.getOutputStream() },
                             chunkSize = tuning.chunkSize,
@@ -502,6 +504,18 @@ class SenderSession(
                 }
             }
             val bodyCrc = if (records) recordsCrc else crc.value
+            val carried = carriedBytes
+            if (carried != null && openLanes.sockets.isNotEmpty()) {
+                lanes?.reported(
+                    StripeReport(
+                        lanes = carried.mapIndexed { i, bytes -> LaneStat(if (i == 0) LaneKind.DIRECT else openLanes.kinds.getOrElse(i - 1) { LaneKind.DIRECT }, bytes) },
+                        millis = (System.nanoTime() - stripeStartedAt) / 1_000_000,
+                        peakBufferedBytes = 0L, // the receiver measures this
+                        windowBytes = 0L,
+                        sending = true
+                    )
+                )
+            }
             transferring = false
             tracker.emit(index, source.name, sent, source.size, force = true)
             // The checksum of the WHOLE file: the receiver's stored part combined with the bytes sent now.
@@ -537,7 +551,7 @@ class SenderSession(
         }
     }
 
-    private class OpenLanes(val sockets: List<Socket>, val usbLanes: Int, val records: Boolean)
+    private class OpenLanes(val sockets: List<Socket>, val usbLanes: Int, val records: Boolean, val kinds: List<LaneKind> = emptyList())
 
     /**
      * Answers a lane offer: opens the lanes the plan asks for (those that fail are left out) and tells the receiver
@@ -574,7 +588,7 @@ class SenderSession(
         if (opened.isNotEmpty()) {
             support?.striping(StripeInfo(lanes = opened.size + 1, usbLanes = usb, sending = true))
         }
-        return OpenLanes(opened.map { it.second }, usb, records)
+        return OpenLanes(opened.map { it.second }, usb, records, opened.map { it.first.kind })
     }
 
     /** Opens all lanes at the same time; the ones that did not make it within the timeout are dropped. */

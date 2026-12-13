@@ -497,6 +497,29 @@ class StripeTest {
     }
 
     @Test(timeout = 30_000)
+    fun theBytesEachConnectionCarriedAddUpToTheFile() {
+        val data = bytes(2_400_000, seed = 11)
+        val pipes = List(3) { PipedOutputStream().let { o -> o to PipedInputStream(o, 256 * 1024) } }
+        val r = reader(pipes.map { it.second }, 0, data.size.toLong(), window = 400_000)
+        var sent: LongArray? = null
+        val t = Thread {
+            sent = StripePipe.run(
+                listOf(SlowOut(pipes[0].first, 0), SlowOut(pipes[1].first, 2), SlowOut(pipes[2].first, 0)),
+                chunkSize = 20_000, bufferCount = 4, startOffset = 0, cancel = CancelToken(), threadName = "t",
+                producer = source(data), onWritten = {}, onAbort = {}
+            )
+        }
+        t.start()
+        assertArrayEquals(data, readAll(r, data.size, chunk = 30_000))
+        r.awaitEnd(5_000)
+        t.join(5_000)
+        val writers = sent!!
+        assertEquals("the writers account for every byte", data.size.toLong(), writers.sum())
+        assertArrayEquals("what was sent per connection is what arrived per connection", writers, r.bytesPerInput())
+        assertTrue("some out-of-order data was held at some point: ${r.peakBufferedBytes}", r.peakBufferedBytes > 0)
+    }
+
+    @Test(timeout = 30_000)
     fun aFastLaneTakesMoreChunksThanASlowOne() {
         val data = bytes(2_000_000, seed = 5)
         val fast = ByteArrayOutputStream()

@@ -68,6 +68,14 @@ class DuplexLink(
     @Volatile
     var accessToken: String? = null
 
+    /**
+     * Host side, for a network anybody can join (hotspot, router): the token is the only thing that keeps strangers out,
+     * so a guest WITHOUT the exact token is refused - an empty token is not accepted, and an unknown guest is dropped
+     * without a message on the screen (anybody on the network could otherwise fill it with warnings).
+     */
+    @Volatile
+    var strictToken: Boolean = false
+
     /** Guest side: the nonce of the QR code this phone scanned. Empty when the host was found by search. */
     @Volatile
     var guestToken: String = ""
@@ -196,7 +204,15 @@ class DuplexLink(
                 socket,
                 deviceName,
                 tuning.handshakeTimeoutMs,
-                tokenOk = { token -> token.isEmpty() || accessToken == null || token == accessToken },
+                tokenOk = { token ->
+                    if (strictToken) {
+                        val expected = accessToken
+                        expected != null && token.isNotEmpty() &&
+                                java.security.MessageDigest.isEqual(token.toByteArray(), expected.toByteArray())
+                    } else {
+                        token.isEmpty() || accessToken == null || token == accessToken
+                    }
+                },
                 deviceId = deviceId,
                 caps = myCaps
             ) {
@@ -211,7 +227,9 @@ class DuplexLink(
         } catch (_: VersionMismatchException) {
             tell { onIncompatible() }
         } catch (_: StaleCodeException) {
-            tell { onStaleCode() }
+            if (!strictToken) {
+                tell { onStaleCode() }
+            }
         } catch (_: Throwable) {
             // not admitted, bad HELLO, timeout, or the channel simply ended: drop the connection
         } finally {

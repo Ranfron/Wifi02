@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import wifip2p.ui.app.R
 import wifip2p.ui.app.databinding.ActivityScanBinding
 import wifip2p.ui.app.qr.QrDecoder
+import wifip2p.ui.app.lan.LanCode
 import wifip2p.ui.app.transfer.ConnectCode
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -101,7 +102,7 @@ class ScanActivity : AppCompatActivity() {
                 plane.buffer, plane.rowStride, plane.pixelStride, image.width, image.height
             )
             val text = decoder.decode(luminance, image.width, image.height) ?: return
-            if (ConnectCode.parse(text) != null) {
+            if (ConnectCode.parse(text) != null || LanCode.parse(text) != null) {
                 if (found.compareAndSet(false, true)) {
                     runOnUiThread {
                         setResult(RESULT_OK, Intent().putExtra(EXTRA_PAYLOAD, text))

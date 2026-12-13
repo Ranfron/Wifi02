@@ -155,6 +155,28 @@ object DirectLocalEndpoints : LocalEndpoints {
 /** What the last striped file used. For the screen ("4 lanes, 2 over USB") and for tests. */
 data class StripeInfo(val lanes: Int, val usbLanes: Int, val sending: Boolean)
 
+/** One connection of a striped file: what kind of link it ran over and how many bytes of the file it carried. */
+data class LaneStat(val kind: LaneKind, val bytes: Long)
+
+/**
+ * What a striped file did, to find out WHERE time is lost before anything is tuned: how the bytes were spread over the
+ * connections, how long it took, and how much of the receiver's reorder window was needed at most (a window that is
+ * often full means a slow connection holds the others back).
+ */
+data class StripeReport(
+    val lanes: List<LaneStat>,
+    val millis: Long,
+    val peakBufferedBytes: Long,
+    val windowBytes: Long,
+    val sending: Boolean
+) {
+    val totalBytes: Long get() = lanes.sumOf { it.bytes }
+
+    /** Average MB/s of each connection over the whole file (they ran side by side, so they add up). */
+    fun megabytesPerSecond(): List<Double> =
+        lanes.map { if (millis <= 0) 0.0 else it.bytes / 1_000_000.0 / (millis / 1000.0) }
+}
+
 /**
  * Everything the engine needs to stripe files: the listener, how to dial, which local addresses to advertise.
  * One instance per link; [DuplexLink] starts and stops the [server].
@@ -183,6 +205,22 @@ class LaneSupport(
     /** A lane broke: stay on one connection for [coolDownMs], so a bad lane cannot make every retry fail. */
     fun laneFailed(coolDownMs: Long) {
         offUntilMs = clockMs() + coolDownMs
+    }
+
+    @Volatile
+    var lastReport: StripeReport? = null
+        private set
+
+    /** Called (on an engine thread) when a striped file is complete, with where its bytes went. */
+    @Volatile
+    var onReport: ((StripeReport) -> Unit)? = null
+
+    internal fun reported(report: StripeReport) {
+        lastReport = report
+        try {
+            onReport?.invoke(report)
+        } catch (_: Throwable) {
+        }
     }
 
     internal fun striping(info: StripeInfo?) {

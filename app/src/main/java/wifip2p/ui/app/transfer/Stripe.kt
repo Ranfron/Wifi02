@@ -101,6 +101,7 @@ object StripePipe {
      * @param onWritten called (from writer threads, so it must be thread-safe) after a chunk was fully written
      * @param onAbort called once when the transfer is cancelled or one connection fails: close the extra lanes
      * @param onWriterFailed which connection failed first (0 = the main one), so the caller can blame the right one
+     * @return how many bytes of the file each connection carried (same order as [outputs])
      */
     @Throws(Exception::class)
     fun run(
@@ -114,8 +115,9 @@ object StripePipe {
         onWritten: (Int) -> Unit,
         onAbort: () -> Unit,
         onWriterFailed: (Int) -> Unit = {}
-    ) {
+    ): LongArray {
         require(outputs.isNotEmpty() && chunkSize > 0)
+        val carried = java.util.concurrent.atomic.AtomicLongArray(outputs.size)
         val buffers = maxOf(bufferCount, outputs.size * 2 + 2)
         val free = ArrayBlockingQueue<Chunk>(buffers)
         repeat(buffers) { free.add(Chunk(chunkSize)) }
@@ -166,6 +168,7 @@ object StripePipe {
                             break
                         }
                         StripeIO.writeRecord(out, chunk.offset, chunk.data, chunk.length, chunk.crc)
+                        carried.addAndGet(i, chunk.length.toLong())
                         onWritten(chunk.length)
                         free.offer(chunk)
                     }
@@ -203,6 +206,7 @@ object StripePipe {
         }
         failure.get()?.let { throw it }
         cancel.throwIfCancelled()
+        return LongArray(outputs.size) { carried.get(it) }
     }
 }
 
@@ -244,6 +248,16 @@ class StripeReader(
     private var closed = false
     private var finishedReaders = 0
     private var lastActivityNanos = System.nanoTime()
+
+    private val carried = java.util.concurrent.atomic.AtomicLongArray(inputs.size)
+
+    /** How many bytes of the file each connection delivered (verified records only), in the order of the inputs. */
+    fun bytesPerInput(): LongArray = LongArray(inputs.size) { carried.get(it) }
+
+    /** The most out-of-order data held at once: close to the window means a slow connection held the others back. */
+    @Volatile
+    var peakBufferedBytes = 0L
+        private set
 
     /** Which connection failed first (0 = the main one), -1 when none did. A lane that breaks must not be blamed on the main link. */
     @Volatile
@@ -381,6 +395,7 @@ class StripeReader(
                     throw RecordCorruptException(offset)
                 }
                 publish(offset, length, buffer)
+                carried.addAndGet(index, length.toLong())
             }
             lock.withLock {
                 finishedReaders++
@@ -403,6 +418,9 @@ class StripeReader(
                 changed.await(POLL_MS, TimeUnit.MILLISECONDS)
             }
             buffered += length
+            if (buffered > peakBufferedBytes) {
+                peakBufferedBytes = buffered
+            }
         }
         val reused = spare.poll()
         return if (reused != null && reused.size >= length) reused else ByteArray(length)

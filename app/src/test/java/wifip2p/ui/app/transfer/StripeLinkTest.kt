@@ -109,6 +109,18 @@ class StripeLinkTest {
         assertEquals(false, hostLanes.lastStripe?.sending)
         assertEquals(0, guestLanes.lastStripe?.usbLanes)
         assertTrue(host.store.partials().isEmpty())
+
+        // both phones can say where the bytes went: it adds up to the file, over four connections
+        for ((who, support, sending) in listOf(Triple("sender", guestLanes, true), Triple("receiver", hostLanes, false))) {
+            val report = support.lastReport
+            assertNotNull("$who has a report", report)
+            assertEquals(sending, report!!.sending)
+            assertEquals("$who: four connections", 4, report.lanes.size)
+            assertEquals("$who: the bytes add up to the file", file.size, report.totalBytes)
+            assertTrue("$who: more than one connection did work", report.lanes.count { it.bytes > 0 } >= 2)
+            assertTrue(report.millis > 0)
+        }
+        assertTrue("the receiver measured its reorder window", hostLanes.lastReport!!.peakBufferedBytes > 0)
     }
 
     @Test
@@ -277,6 +289,11 @@ class StripeLinkTest {
         assertEquals("two of three extra lanes use the cable", 2, dialed.count { it.kind == LaneKind.USB })
         assertEquals(2, guestLanes.lastStripe?.usbLanes)
         assertEquals("the receiver sees the same lanes arrive on its cable address", 2, hostLanes.lastStripe?.usbLanes)
+        // the report tells the cable apart from the link, on both phones
+        assertEquals(2, guestLanes.lastReport!!.lanes.count { it.kind == LaneKind.USB })
+        assertEquals(2, hostLanes.lastReport!!.lanes.count { it.kind == LaneKind.USB })
+        assertEquals(LaneKind.DIRECT, hostLanes.lastReport!!.lanes[0].kind)
+        assertEquals(file.size, hostLanes.lastReport!!.totalBytes)
     }
 
     @Test

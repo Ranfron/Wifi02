@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var pendingRole: Role? = null
     private var pendingSearch = false
+    private var pendingLan = false
     private var pulses: List<ObjectAnimator> = emptyList()
 
     private val permissionFlow = PermissionFlow(
@@ -48,10 +49,12 @@ class MainActivity : AppCompatActivity() {
             refreshChecks()
             val role = pendingRole
             val search = pendingSearch
+            val lan = pendingLan
             pendingRole = null
             pendingSearch = false
+            pendingLan = false
             if (role != null) {
-                SessionActivity.start(this, role, startSearch = search)
+                SessionActivity.start(this, role, startSearch = search, lan = lan)
             }
         },
         onDenied = {
@@ -71,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnShowQr.setOnClickListener { open(Role.HOST) }
         binding.btnScanQr.setOnClickListener { open(Role.JOIN) }
         binding.btnSearchPhones.setOnClickListener { open(Role.JOIN, search = true) }
+        binding.btnLanQr.setOnClickListener { open(Role.HOST, lan = true) }
         binding.btnHistory.setOnClickListener { startActivity(Intent(this, HistoryActivity::class.java)) }
         binding.btnSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         binding.btnSetup.setOnClickListener { permissionFlow.ensure() }
@@ -100,9 +104,10 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
-    private fun open(role: Role, search: Boolean = false) {
+    private fun open(role: Role, search: Boolean = false, lan: Boolean = false) {
         pendingRole = role
         pendingSearch = search
+        pendingLan = lan
         // Opens the quick setup screen first while something required is still missing.
         permissionFlow.ensure()
     }

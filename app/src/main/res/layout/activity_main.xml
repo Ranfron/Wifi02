@@ -429,6 +429,18 @@
                     app:icon="@drawable/ic_search"
                     app:iconGravity="textStart" />
 
+                <!-- Both phones are already on the same hotspot / Wi-Fi: a QR code with addresses, no Wi-Fi Direct group -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnLanQr"
+                    style="@style/Widget.App.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:minHeight="56dp"
+                    android:text="@string/lan_show_qr"
+                    app:icon="@drawable/ic_qr_code"
+                    app:iconGravity="textStart" />
+
                 <!-- Ready check: everything the phone needs before it can connect -->
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Widget.App.Card"

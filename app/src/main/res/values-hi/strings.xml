@@ -318,4 +318,16 @@
     <string name="turbo_usb_hint">USB केबल मिली। केबल की स्पीड के लिए किसी एक फ़ोन में USB टेदरिंग चालू करें (यहाँ टैप करें)।</string>
     <string name="settings_turbo">टर्बो (कई कनेक्शन + USB)</string>
     <string name="settings_turbo_hint">बड़ी फ़ाइलें एक साथ कई कनेक्शन से भेजी जाती हैं, और USB टेदरिंग चालू होने पर USB केबल से भी। अगले कनेक्शन से लागू होगा।</string>
+
+    <!-- एक ही नेटवर्क: हॉटस्पॉट / वही Wi-Fi / USB केबल -->
+    <string name="lan_show_qr">हॉटस्पॉट या वही Wi-Fi: QR दिखाएँ</string>
+    <string name="qr_lan_note">दोनों फ़ोन एक ही हॉटस्पॉट या Wi-Fi पर होने चाहिए (या USB केबल से जुड़े)। यह कोड दूसरे फ़ोन से स्कैन करें।</string>
+    <string name="lan_no_network">कोई हॉटस्पॉट या Wi-Fi नेटवर्क नहीं मिला। इस फ़ोन का हॉटस्पॉट चालू करें, या दूसरे फ़ोन वाले Wi-Fi से जुड़ें। कोड अपने आप दिख जाएगा।</string>
+    <string name="lan_not_same_network">यह फ़ोन कोड वाले नेटवर्क पर नहीं है। पहले उसी हॉटस्पॉट या Wi-Fi से जुड़ें, फिर दोबारा स्कैन करें।</string>
+    <string name="lan_unreachable">दूसरा फ़ोन नहीं मिल रहा। दोनों फ़ोन एक ही हॉटस्पॉट या Wi-Fi पर होने चाहिए। कुछ Wi-Fi नेटवर्क फ़ोनों को एक-दूसरे से मिलने नहीं देते: फ़ोन का हॉटस्पॉट या सामान्य Wi-Fi Direct कोड इस्तेमाल करें।</string>
+
+    <string name="turbo_report">⚡ पिछली बड़ी फ़ाइल, MB/s: %1$s</string>
+    <string name="turbo_lane_main">मुख्य</string>
+    <string name="turbo_lane_usb">USB</string>
+    <string name="turbo_lane_n">लेन %1$d</string>
 </resources>

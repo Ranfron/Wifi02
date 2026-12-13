@@ -31,6 +31,9 @@ import wifip2p.ui.app.service.TransferService
 import wifip2p.ui.app.storage.FolderWalker
 import wifip2p.ui.app.storage.UriSendSource
 import wifip2p.ui.app.transfer.ChannelDirection
+import wifip2p.ui.app.lan.LanCode
+import wifip2p.ui.app.lan.LanNet
+import wifip2p.ui.app.lan.LanNetwork
 import wifip2p.ui.app.transfer.ConnectCode
 import wifip2p.ui.app.transfer.DuplexLink
 import wifip2p.ui.app.transfer.FileIncomingStore
@@ -39,8 +42,10 @@ import wifip2p.ui.app.transfer.FileState
 import wifip2p.ui.app.transfer.Formatters
 import wifip2p.ui.app.transfer.HistoryEntry
 import wifip2p.ui.app.transfer.HistoryLog
+import wifip2p.ui.app.transfer.LaneKind
 import wifip2p.ui.app.transfer.LaneServer
 import wifip2p.ui.app.transfer.LaneSupport
+import wifip2p.ui.app.transfer.StripeReport
 import wifip2p.ui.app.transfer.LinkListener
 import wifip2p.ui.app.transfer.Outbox
 import wifip2p.ui.app.transfer.OutgoingEntry
@@ -82,7 +87,7 @@ class TransferHub(
     private val incoming: FileIncomingStore
 ) {
 
-    private enum class LinkSource { NONE, P2P, QR }
+    private enum class LinkSource { NONE, P2P, QR, LAN }
 
     /** Everything an outgoing file needs to be sent again. */
     private class OutgoingRef(
@@ -185,6 +190,15 @@ class TransferHub(
     private var lastGroup: WifiP2pGroup? = null
     private var qrTarget: ConnectCode? = null
 
+    /**
+     * Same-network mode: both phones are already on the same hotspot / Wi-Fi / cable, there is no Wi-Fi Direct group.
+     * The Wi-Fi Direct facts (p2pEnabled, groupFormed ...) do not matter then and are ignored.
+     */
+    private var lanMode = false
+    private var lanReady = false
+    private var lanTarget: LanCode? = null
+    private var lanAddresses: List<String> = emptyList()
+
     // Automatic reconnect: the last QR code, or the last device found by search.
     private var lastQrText: String? = null
     private var rejoinAttempts = 0
@@ -252,12 +266,95 @@ class TransferHub(
     fun end() {
         main.removeCallbacksAndMessages(null)
         stopLink()
+        LanNetwork.unbind(app)
         joiner?.leave()
         joiner = null
         p2p?.stop()
         p2p = null
         resetFacts()
         mutableState.value = HubState(pendingShare = pendingShareCount())
+    }
+
+    /**
+     * Host on a network both phones are on already: this phone's own hotspot, the same Wi-Fi, or a USB cable. No
+     * Wi-Fi Direct group is created (that could even drop the hotspot connection). The QR code carries this phone's
+     * addresses and a one-time token; a guest without that token is refused.
+     */
+    fun beginLanHost() {
+        if (mutableState.value.role != Role.NONE) {
+            end()
+        }
+        resetFacts()
+        lanMode = true
+        mutableState.value = HubState(
+            role = Role.HOST,
+            phase = Phase.PREPARING,
+            selfName = Build.MODEL ?: "",
+            fastMode = Settings.fastMode(app),
+            pendingShare = pendingShareCount(),
+            lan = true
+        )
+        startService()
+        startLanHost()
+        main.postDelayed(lanWatch, LAN_WATCH_MS)
+    }
+
+    /** (Re)builds the code from the addresses this phone has right now. */
+    private fun startLanHost() {
+        val addresses = LanNet.hostAddresses(LanNetwork.scan(app))
+        if (addresses.isEmpty()) {
+            lanReady = false
+            lanAddresses = emptyList()
+            errorText = app.getString(R.string.lan_no_network)
+            mutableState.update { it.copy(qr = null, qrUnavailable = false) }
+            publish()
+            return
+        }
+        val nonce = LanCode.newNonce()
+        val ips = addresses.map { it.ip }
+        val payload = LanCode(ips, Protocol.PORT, mutableState.value.selfName, nonce).encode()
+        if (LanCode.parse(payload) == null) {
+            lanReady = false
+            errorText = app.getString(R.string.lan_no_network)
+            publish()
+            return
+        }
+        errorText = null
+        lanAddresses = ips
+        startLink(host = true, address = null, key = "lan-host", source = LinkSource.LAN, lanNonce = nonce)
+        lanReady = true
+        mutableState.update {
+            it.copy(
+                qr = QrInfo(payload, ips.joinToString(" / "), Band.AUTO, app.getString(R.string.qr_lan_note)),
+                qrUnavailable = false,
+                hostBusy = null
+            )
+        }
+        publish()
+    }
+
+    /** While the code is shown: notices a hotspot that was switched on, or an address that changed, and shows a new code. */
+    private val lanWatch = object : Runnable {
+        override fun run() {
+            val s = mutableState.value
+            if (!lanMode || s.role != Role.HOST) {
+                return // another mode, or the session ended
+            }
+            if (sessionPeer != null) {
+                main.postDelayed(this, LAN_WATCH_MS) // connected: nothing to refresh now, but keep watching for later
+                return
+            }
+            worker.execute {
+                val now = LanNet.hostAddresses(LanNetwork.scan(app)).map { it.ip }
+                main.post {
+                    if (lanMode && mutableState.value.role == Role.HOST && sessionPeer == null && now != lanAddresses) {
+                        stopLink()
+                        startLanHost()
+                    }
+                }
+            }
+            main.postDelayed(this, LAN_WATCH_MS)
+        }
     }
 
     /** Files shared from another app: they are sent as soon as the send channel is ready. */
@@ -353,6 +450,11 @@ class TransferHub(
         if (mutableState.value.role != Role.JOIN) {
             return
         }
+        val lan = LanCode.parse(text)
+        if (lan != null) {
+            joinLan(lan)
+            return
+        }
         val code = ConnectCode.parse(text)
         if (code == null) {
             postMessage(app.getString(R.string.msg_qr_invalid))
@@ -390,6 +492,31 @@ class TransferHub(
         val newJoiner = WifiJoiner(app, joinerListener)
         joiner = newJoiner
         newJoiner.join(code.ssid, code.passphrase)
+    }
+
+    /** The code of a phone that waits on a network this phone must be on too: connect to the address that lies in it. */
+    private fun joinLan(code: LanCode) {
+        val target = LanNet.chooseTarget(code.addresses, LanNetwork.scan(app))
+        if (target == null) {
+            postMessage(app.getString(R.string.lan_not_same_network))
+            return
+        }
+        cancelConnectTimeout()
+        stopLink()
+        joiner?.leave()
+        joiner = null
+        lanMode = true
+        lanTarget = code
+        errorText = null
+        joinMethod = JoinMethod.QR
+        joiningQr = false
+        qrTarget = null
+        connectingTo = code.deviceName.ifBlank { app.getString(R.string.unknown_device) }
+        // Android may prefer mobile data when this network has no internet: send our traffic through this network
+        LanNetwork.bindTo(app, target)
+        mutableState.update { it.copy(lan = true) }
+        startLink(host = false, address = target, key = "lan:$target", source = LinkSource.LAN, lanNonce = code.nonce)
+        publish()
     }
 
     private val joinerListener = object : WifiJoiner.Listener {
@@ -947,6 +1074,9 @@ class TransferHub(
         if (role == Role.NONE) {
             return
         }
+        if (lanMode) {
+            return // same-network mode: a Wi-Fi Direct group must not start a second link
+        }
         lastInfo = info
         if (info == null) {
             groupFormed = false
@@ -989,7 +1119,7 @@ class TransferHub(
     }
 
     private fun updateQr() {
-        if (mutableState.value.role != Role.HOST) {
+        if (mutableState.value.role != Role.HOST || lanMode) {
             return
         }
         val info = lastInfo
@@ -1145,7 +1275,7 @@ class TransferHub(
         )
     }
 
-    private fun startLink(host: Boolean, address: String?, key: String, source: LinkSource) {
+    private fun startLink(host: Boolean, address: String?, key: String, source: LinkSource, lanNonce: String? = null) {
         if (link != null && key == linkKey) {
             return
         }
@@ -1157,7 +1287,8 @@ class TransferHub(
         val linkTuning = if (turbo) tuning else tuning.copy(maxLanes = 1)
         val lanes = if (turbo) {
             LaneSupport(LaneServer(linkTuning), AndroidLaneDialer(app), UsbLocalEndpoints()).also { support ->
-                support.onStripe = { info -> mutableState.update { it.copy(lanes = info) } }
+                support.onStripe = { info -> mutableState.update { it.copy(lanes = info, laneReport = if (info != null) null else it.laneReport) } }
+                support.onReport = { report -> mutableState.update { it.copy(laneReport = formatReport(report)) } }
             }
         } else {
             null
@@ -1169,12 +1300,29 @@ class TransferHub(
         main.removeCallbacks(usbWatch)
         main.post(usbWatch)
         if (host || address == null) {
-            runner.accessToken = (bandPlanner.phase as? HostPhase.Ready)?.nonce
+            // On a network anybody can join, the token is the only protection: it must be set BEFORE listening, and
+            // a guest without it is refused (strict). In a Wi-Fi Direct group the invitation already vouched for the guest.
+            runner.accessToken = lanNonce ?: (bandPlanner.phase as? HostPhase.Ready)?.nonce
+            runner.strictToken = lanNonce != null
             runner.startHost(Protocol.PORT)
         } else {
-            runner.guestToken = if (source == LinkSource.QR) qrTarget?.nonce.orEmpty() else ""
+            runner.guestToken = lanNonce ?: if (source == LinkSource.QR) qrTarget?.nonce.orEmpty() else ""
             runner.startGuest(address, Protocol.PORT)
         }
+    }
+
+    /** "main 18.2 - lane 1 21.0 - USB 64.3": the speed each connection of the last big file averaged, in MB/s. */
+    private fun formatReport(report: StripeReport): String {
+        val speeds = report.megabytesPerSecond()
+        val parts = report.lanes.mapIndexed { i, lane ->
+            val label = when {
+                i == 0 -> app.getString(R.string.turbo_lane_main)
+                lane.kind == LaneKind.USB -> app.getString(R.string.turbo_lane_usb)
+                else -> app.getString(R.string.turbo_lane_n, i)
+            }
+            String.format(java.util.Locale.US, "%s %.1f", label, speeds[i])
+        }
+        return app.getString(R.string.turbo_report, parts.joinToString(" \u00b7 "))
     }
 
     /** While a link exists, looks every few seconds at what the USB port is doing (for the hint on the screen). */
@@ -1197,7 +1345,10 @@ class TransferHub(
 
     private fun stopLink() {
         main.removeCallbacks(usbWatch)
-        mutableState.update { if (it.lanes == null && it.usb == UsbState.NONE) it else it.copy(lanes = null, usb = UsbState.NONE) }
+        mutableState.update {
+            if (it.lanes == null && it.usb == UsbState.NONE && it.laneReport == null) it
+            else it.copy(lanes = null, usb = UsbState.NONE, laneReport = null)
+        }
         link?.stop()
         link = null
         linkKey = null
@@ -1274,7 +1425,7 @@ class TransferHub(
         }
 
         override fun onHostUnreachable() {
-            postMessage(app.getString(R.string.msg_unreachable))
+            postMessage(app.getString(if (lanMode) R.string.lan_unreachable else R.string.msg_unreachable))
         }
 
         override fun onFailed(detail: String) {
@@ -1528,6 +1679,10 @@ class TransferHub(
         lastGroup = null
         qrTarget = null
         lastQrText = null
+        lanMode = false
+        lanReady = false
+        lanTarget = null
+        lanAddresses = emptyList()
         rejoinAttempts = 0
         autoReconnectAttempts = 0
         synchronized(lock) {
@@ -1547,10 +1702,10 @@ class TransferHub(
             }
             val phase = when {
                 sessionPeer != null -> Phase.CONNECTED
-                p2pEnabled == false -> Phase.P2P_OFF
+                !lanMode && p2pEnabled == false -> Phase.P2P_OFF
                 errorText != null -> Phase.ERROR
-                p2pEnabled == null -> Phase.PREPARING
-                s.role == Role.HOST -> if (groupFormed) Phase.READY else Phase.PREPARING
+                !lanMode && p2pEnabled == null -> Phase.PREPARING
+                s.role == Role.HOST -> if (groupFormed || lanReady) Phase.READY else Phase.PREPARING
                 else -> if (joiningQr || groupFormed || connectingTo != null || link != null) {
                     Phase.CONNECTING
                 } else {
@@ -1585,6 +1740,7 @@ class TransferHub(
         const val CONNECT_TIMEOUT_MS = 60_000L
         const val RETRY_DELAY_MS = 2_500L
         const val USB_WATCH_MS = 3_000L
+        const val LAN_WATCH_MS = 3_000L
 
         /** Where each try looks for the other phone's group: anywhere first, then only 5 GHz, then only 2.4 GHz. */
         val CONNECT_BAND_HINTS = intArrayOf(ConnectBand.AUTO, ConnectBand.FIVE_GHZ, ConnectBand.TWO_GHZ)

@@ -102,7 +102,11 @@ data class HubState(
     /** The big file that is moving right now uses several connections (null = one connection). */
     val lanes: StripeInfo? = null,
     /** What the USB port is doing: nothing, a cable without a network, or a cable that is a network. */
-    val usb: UsbState = UsbState.NONE
+    val usb: UsbState = UsbState.NONE,
+    /** Same-network mode (hotspot / same Wi-Fi / cable): no Wi-Fi Direct group, the QR code carries addresses. */
+    val lan: Boolean = false,
+    /** Where the bytes of the last big file went ("main 18.2 - USB 64.0 MB/s ..."), shown until the next one starts. */
+    val laneReport: String? = null
 )
 
 val TransferItem.isFinished: Boolean

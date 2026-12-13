@@ -106,9 +106,36 @@ rest was left out:
 
 Not verified: the appmattus library itself (Maven is not reachable from the sandbox used here) and anything on a phone.
 
+## Research notes (2024-2026 papers, summarised for this app)
+
+What was checked and what follows from it. "Verified" means checked against a source or the code in this repository.
+
+| Idea | What was found | Done |
+|---|---|---|
+| **SMUFF** (NSDI 2024): custom transport for Wi-Fi Direct | Verified: real paper; abstract says up to 94.7% of the practical line rate, 22.6% more throughput than state of the art, 37% less CPU, 15% less power, on four phone models. It is a custom transport with on-device buffer management, not a TCP setting. | No: biggest possible gain, biggest cost. Measure first (see below). |
+| **WDTCP** (IWQoS 2024) | Not found by search: unverified. The idea (TCP ACKs carried in link-layer ACKs) exists as HACK (USENIX ATC 2014) and needs the Wi-Fi driver/NIC. | No: needs the MAC layer, impossible for an app. |
+| "Use TCP_QUICKACK to send fewer ACKs" | Backwards: QUICKACK switches the immediate-ACK mode on or off (tcp(7)); delayed ACK (one ACK per two full segments) is already the normal state. Android's API (checked on the API 33 stubs) exposes TCP_NODELAY and TCP_USER_TIMEOUT only. | No. |
+| TCP_FASTOPEN | Saves one round trip when a connection starts; our connections are long-lived. Not exposed by the Android API either. | No. |
+| Socket buffers = 2 x BDP | `Tuning.socketBufferSize = 0` is deliberate (see Support.kt): Linux autotunes TCP buffers, and fixing a size turns autotuning off for that socket. TCP_NODELAY is already on. | No (would likely hurt). |
+| BBRv3 / BBR-n+ / per-socket congestion control | The Android API has no TCP_CONGESTION constant and `setsockoptInt` takes ints only; it would need native code and a kernel that offers the algorithm (stock Android kernels usually offer cubic/reno). | No. |
+| QUIC | Agreed, not planned. | - |
+| Zero-copy (`transferTo`, sendfile) | Conflicts with verified records: the CRC needs the bytes in user space. SAF sources are not `FileChannel`s anyway. At Wi-Fi speeds the copy is not the bottleneck (not measured on a phone). | No. |
+| Smarter lane scheduling (qaLRTT, R-MPTCP, APFTP) | The scheduler here is pull-based: a connection takes the next chunk when it is free, so chunks follow speed by themselves, and the receiver's reorder window is bounded. Delay-aware chunk sizes would help only if head-of-line blocking really happens. | **Measuring added** (below). |
+| More than 4 lanes | Agreed to stay at 4 (`Tuning.maxLanes`); no data to go higher. | - |
+
+**The report.** Because the right next step depends on data, a striped file now reports where its bytes went: per
+connection the bytes and average MB/s (kind: main link, lane, USB), the duration, and the most out-of-order data the
+receiver had to hold. The session screen shows it after a big file ("Last big file, MB/s: main 18.2 · lane 1 21.0 ·
+USB 64.3"). Reading it: lanes with similar speeds and a low buffer peak mean the radio is the limit; one slow lane and a
+buffer peak near the window means head-of-line blocking (then scheduling work pays); every lane slow and CPU high points
+to the transport (then something like SMUFF is worth its cost).
+
 ## Not done yet (ideas for the next rounds)
 
-* A USB-only link with no Wi-Fi Direct at all (connect over the cable alone).
+* A USB-only link with no Wi-Fi Direct at all: the same-network mode (1.5.0, `docs/LAN.md`) already connects over a cable
+  address when Android gives one; a guided flow and tests on phones are missing.
+* A phone-created local-only hotspot (app-controlled name and password, Android 8+) so that no hotspot has to be switched
+  on by hand.
 * USB accessory (AOA) mode for phones that cannot do tethering networks; it is usually USB 2.0 speed.
 * Encryption with an authenticated key exchange (relevant mainly for same-router / hotspot discovery and the cable;
   Wi-Fi Direct is already WPA2), a transfer-speed chart, a diagnostics export.

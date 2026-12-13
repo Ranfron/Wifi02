@@ -317,4 +317,16 @@
     <string name="turbo_usb_hint">USB cable found. For cable speed, switch on USB tethering on one phone (tap here).</string>
     <string name="settings_turbo">Turbo (several connections + USB)</string>
     <string name="settings_turbo_hint">Big files are sent over several connections at once, and over a USB cable when USB tethering is on. Takes effect at the next connection.</string>
+
+    <!-- Same network: hotspot / same Wi-Fi / USB cable -->
+    <string name="lan_show_qr">Hotspot or same Wi-Fi: show QR</string>
+    <string name="qr_lan_note">Both phones must be on the same hotspot or Wi-Fi (or joined by a USB cable). Scan this code with the other phone.</string>
+    <string name="lan_no_network">No hotspot or Wi-Fi network found. Switch on this phone\'s hotspot, or connect to the same Wi-Fi as the other phone. The code appears by itself.</string>
+    <string name="lan_not_same_network">This phone is not on the same network as the code. Join the same hotspot or Wi-Fi first, then scan again.</string>
+    <string name="lan_unreachable">The other phone cannot be reached. Both phones must be on the same hotspot or Wi-Fi. Some Wi-Fi networks stop phones from seeing each other: use a phone hotspot, or the normal Wi-Fi Direct code.</string>
+
+    <string name="turbo_report">⚡ Last big file, MB/s: %1$s</string>
+    <string name="turbo_lane_main">main</string>
+    <string name="turbo_lane_usb">USB</string>
+    <string name="turbo_lane_n">lane %1$d</string>
 </resources>
