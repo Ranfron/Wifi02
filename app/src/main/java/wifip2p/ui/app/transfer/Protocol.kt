@@ -48,6 +48,18 @@ object Protocol {
     /** Sender -> receiver, right after FILE_START when the receiver offered lanes (see [StripeBegin]). */
     const val TYPE_STRIPE_BEGIN = 10
 
+    /** Link speed test: sender -> receiver, followed by that many throw-away bytes (see [Probe]). */
+    const val TYPE_PROBE = 11
+
+    /** Receiver -> sender: all the bytes of the test have arrived (see [ProbeDone]). */
+    const val TYPE_PROBE_DONE = 12
+
+    /** HELLO capability: understands the link speed test. Only phones that say so are sent a PROBE frame. */
+    const val CAP_PROBE = 4
+
+    /** A test never asks for more than this, whatever a peer says. */
+    const val MAX_PROBE_BYTES = 256L * 1024 * 1024
+
     /** HELLO capability bits. The field is optional, so builds before 1.4.0 simply do not have any. */
     const val CAP_LANES = 1
 
@@ -356,6 +368,40 @@ data class FileStart(
             FileStart(index, offset, prefixCrc, refusal, alreadyStored, offer)
         }
     }
+}
+
+/** "Here come [bytes] bytes that only measure the link: read them and throw them away", then answer with [ProbeDone]. */
+data class Probe(val id: Int, val bytes: Long) {
+
+    fun toFrame(): Frame = Frame(Protocol.TYPE_PROBE, encode {
+        it.writeInt(id)
+        it.writeLong(bytes)
+    })
+
+    companion object {
+        fun parse(frame: Frame): Probe = decode(frame, Protocol.TYPE_PROBE) {
+            val id = it.readInt()
+            val bytes = it.readLong()
+            if (bytes < 1 || bytes > Protocol.MAX_PROBE_BYTES) {
+                throw ProtocolException("Invalid link test size")
+            }
+            Probe(id, bytes)
+        }
+    }
+}
+
+data class ProbeDone(val id: Int) {
+
+    fun toFrame(): Frame = Frame(Protocol.TYPE_PROBE_DONE, encode { it.writeInt(id) })
+
+    companion object {
+        fun parse(frame: Frame): ProbeDone = decode(frame, Protocol.TYPE_PROBE_DONE) { ProbeDone(it.readInt()) }
+    }
+}
+
+/** What a link test measured: how many bytes went through one connection, and how long until the receiver had them all. */
+data class ProbeResult(val bytes: Long, val nanos: Long) {
+    val megabytesPerSecond: Double get() = if (nanos <= 0) 0.0 else bytes / 1_000_000.0 / (nanos / 1e9)
 }
 
 /**

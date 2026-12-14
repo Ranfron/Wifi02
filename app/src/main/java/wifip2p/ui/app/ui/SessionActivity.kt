@@ -37,6 +37,7 @@ import wifip2p.ui.app.hub.SendItem
 import wifip2p.ui.app.hub.TransferHub
 import wifip2p.ui.app.hub.TransferItem
 import wifip2p.ui.app.hub.transferring
+import wifip2p.ui.app.lan.LinkAdvice
 import wifip2p.ui.app.usb.UsbCable
 import wifip2p.ui.app.usb.UsbState
 import wifip2p.ui.app.p2p.P2pPeer
@@ -152,8 +153,9 @@ class SessionActivity : AppCompatActivity() {
 
         binding.btnScan.setOnClickListener { scanner.launch(Intent(this, ScanActivity::class.java)) }
         binding.btnSearch.setOnClickListener { hub.discoverPeers() }
+        binding.btnLinkTest.setOnClickListener { hub.runLinkTest() }
         binding.tvTurbo.setOnClickListener {
-            if (hub.state.value.usb == UsbState.CABLE) {
+            if (hub.state.value.usb != UsbState.NONE && hub.state.value.usb != UsbState.NETWORK) {
                 try {
                     startActivity(UsbCable.tetherSettings())
                 } catch (_: Exception) {
@@ -214,7 +216,8 @@ class SessionActivity : AppCompatActivity() {
         }
         sessionStarted = true
         if (role == Role.HOST && intent.getBooleanExtra(EXTRA_LAN, false)) {
-            hub.beginLanHost() // hotspot / same Wi-Fi / cable: no Wi-Fi Direct group
+            // hotspot / same Wi-Fi / cable: no Wi-Fi Direct group. With EXTRA_USB the code offers the cable only.
+            hub.beginLanHost(cableOnly = intent.getBooleanExtra(EXTRA_USB, false))
         } else {
             hub.begin(role)
         }
@@ -359,18 +362,48 @@ class SessionActivity : AppCompatActivity() {
     /** Under the status: how many connections the moving big file uses, or the hint to switch on USB tethering. */
     private fun renderTurbo(state: HubState) {
         val lanes = state.lanes
+        // what the cable is doing is shown in every phase: it matters most BEFORE a connection exists
+        val usbText = when (state.usb) {
+            UsbState.NETWORK -> getString(R.string.turbo_usb_ready)
+            UsbState.TETHER_ON -> getString(R.string.usb_help_tether_on)
+            UsbState.HOST_PEER -> getString(R.string.usb_help_host_peer)
+            UsbState.CABLE -> getString(R.string.usb_help_cable)
+            UsbState.NONE -> null
+        }
         val text = when {
-            state.phase != Phase.CONNECTED -> null
             lanes != null && lanes.usbLanes > 0 -> getString(R.string.turbo_lanes_usb, lanes.lanes, lanes.usbLanes)
             lanes != null -> getString(R.string.turbo_lanes, lanes.lanes)
-            state.laneReport != null -> state.laneReport
-            state.usb == UsbState.NETWORK -> getString(R.string.turbo_usb_ready)
-            state.usb == UsbState.CABLE -> getString(R.string.turbo_usb_hint)
-            else -> null
+            state.laneReport != null && state.phase == Phase.CONNECTED -> state.laneReport
+            else -> usbText
         }
         binding.tvTurbo.text = text
         binding.tvTurbo.visibility = if (text == null) View.GONE else View.VISIBLE
-        binding.tvTurbo.isClickable = state.usb == UsbState.CABLE && lanes == null
+        binding.tvTurbo.isClickable = lanes == null && state.usb != UsbState.NONE && state.usb != UsbState.NETWORK
+        renderLink(state)
+    }
+
+    /** Same-network mode, guest side: which Wi-Fi band and rate the connection has, and why 2.4 GHz is slow. */
+    private fun renderLink(state: HubState) {
+        val lines = ArrayList<String>()
+        val info = state.link
+        if (state.lan && info != null) {
+            val band = LinkAdvice.bandLabel(LinkAdvice.bandOf(info.frequencyMhz))
+            val expected = LinkAdvice.expectedMegabytesPerSecond(info)
+            lines.add(
+                if (expected != null) {
+                    getString(R.string.link_info, band, info.linkSpeedMbps, expected)
+                } else {
+                    getString(R.string.link_info_short, band)
+                }
+            )
+            if (LinkAdvice.isSlowBand(info)) {
+                lines.add(getString(R.string.link_slow_band))
+            }
+        }
+        state.linkTest?.let { lines.add(it) }
+        binding.tvLink.text = lines.joinToString("\n")
+        binding.tvLink.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
+        binding.btnLinkTest.visibility = if (state.phase == Phase.CONNECTED) View.VISIBLE else View.GONE
     }
 
     private fun renderBanner(state: HubState) {
@@ -683,14 +716,16 @@ class SessionActivity : AppCompatActivity() {
         private const val UNFINISHED_ON_SCREEN = 3
         const val EXTRA_SEARCH = "search"
         const val EXTRA_LAN = "lan"
+        const val EXTRA_USB = "usb"
         private const val QR_SIZE_PX = 800
 
-        fun start(context: android.content.Context, role: Role, startSearch: Boolean = false, lan: Boolean = false) {
+        fun start(context: android.content.Context, role: Role, startSearch: Boolean = false, lan: Boolean = false, usb: Boolean = false) {
             context.startActivity(
                 Intent(context, SessionActivity::class.java)
                     .putExtra(EXTRA_ROLE, role.name)
                     .putExtra(EXTRA_SEARCH, startSearch)
                     .putExtra(EXTRA_LAN, lan)
+                    .putExtra(EXTRA_USB, usb)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }

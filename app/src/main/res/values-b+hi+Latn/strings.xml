@@ -305,13 +305,30 @@
 
     <!-- Ek hi network: hotspot / wahi Wi-Fi / USB cable -->
     <string name="lan_show_qr">Hotspot ya wahi Wi-Fi: QR dikhayein</string>
-    <string name="qr_lan_note">Dono phone ek hi hotspot ya Wi-Fi par hone chahiye (ya USB cable se jude). Ye code dusre phone se scan karein.</string>
+    <string name="qr_lan_note">Dono phone ek hi hotspot ya Wi-Fi par hone chahiye (ya USB cable se jude). Ye code dusre phone se scan karein. Speed ke liye hotspot 5 GHz par rakhein: 2.4 GHz slow hai.</string>
     <string name="lan_no_network">Koi hotspot ya Wi-Fi network nahi mila. Is phone ka hotspot chalu karein, ya dusre phone wale Wi-Fi se judein. Code apne aap dikh jayega.</string>
-    <string name="lan_not_same_network">Ye phone code wale network par nahi hai. Pehle usi hotspot ya Wi-Fi se judein, phir dobara scan karein.</string>
+    <string name="lan_not_same_network">Ye phone code wale network par nahi hai. Pehle usi hotspot ya Wi-Fi se judein, phir dobara scan karein. USB cable par is phone ko bhi cable par address milna chahiye: iske liye USB Ethernet chahiye (Android 15 me hai).</string>
     <string name="lan_unreachable">Dusra phone nahi mil raha. Dono phone ek hi hotspot ya Wi-Fi par hone chahiye. Kuch Wi-Fi network phones ko ek-dusre se milne nahi dete: phone ka hotspot ya normal Wi-Fi Direct code use karein.</string>
 
     <string name="turbo_report">⚡ Pichhli badi file, MB/s: %1$s</string>
     <string name="turbo_lane_main">main</string>
     <string name="turbo_lane_usb">USB</string>
     <string name="turbo_lane_n">lane %1$d</string>
+
+    <!-- USB cable: cable ki har haalat ke liye ek madad-text -->
+    <string name="usb_show_qr">USB cable: QR dikhayein</string>
+    <string name="usb_help_none">Koi USB cable nahi mili. Cable dono phone me lagayein, phir kisi ek phone me USB tethering chalu karein.</string>
+    <string name="usb_help_cable">USB cable mili. Kisi ek phone me USB tethering chalu karein (settings ke liye yahan tap karein). Agar dusra phone poochhe ki USB kaun chalayega, to \"Ye device\" chunein.</string>
+    <string name="usb_help_host_peer">Is phone se cable ke zariye dusra phone juda hai. Us phone me USB tethering chalu karein (settings ke liye yahan tap karein).</string>
+    <string name="usb_help_tether_on">USB tethering chalu hai. Cable par address ka intezaar hai. Dusre phone ko USB Ethernet chalana aana chahiye (Android 15 me aata hai); kuch na badle to tethering band-chalu karein, ya phones ki bhumika badlein.</string>
+    <string name="usb_help_network">⚡ USB network ready hai. Ek phone me \"USB cable: QR dikhayein\" dabayein aur dusre phone se code scan karein.</string>
+    <string name="link_info">Wi-Fi %1$s, link %2$d Mbps, zyada se zyada lagbhag %3$d MB/s</string>
+    <string name="link_info_short">Wi-Fi %1$s</string>
+    <string name="link_slow_band">2.4 GHz slow hai (zyada se zyada lagbhag 8-10 MB/s). Hotspot ki settings me use 5 GHz par karein, ya Wi-Fi Direct code use karein, jo 5 GHz par chalta hai.</string>
+
+    <string name="linktest_button">Link ki speed jaanchein</string>
+    <string name="linktest_running">Link jaancha ja raha hai...</string>
+    <string name="linktest_result">Link test, is phone se dusre phone tak, ek connection: %1$s MB/s</string>
+    <string name="linktest_failed">Link test poora nahi hua.</string>
+    <string name="linktest_unsupported">Dusre phone ka app link test ke liye bahut purana hai.</string>
 </resources>

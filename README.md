@@ -1,9 +1,32 @@
-# WifiP2P 1.5.0
+# WifiP2P 1.5.1
 
 Fast file transfer between two Android phones over **Wi-Fi Direct** - no internet, no router, no mobile data.
 Any file type, any number of files, any size. English and Hindi UI, light and dark theme.
 
 Original idea: [Android file transfer without network](https://juejin.cn/post/6844903565186596872)
+
+## What is new in 1.5.1 - the cable is seen, and the slow hotspot is explained
+
+* **Why a hotspot gave 8 MB/s while Wi-Fi Direct gave 37 MB/s.** The transfer engine is the same in both modes, and
+  nothing in it is specific to Wi-Fi Direct (checked: socket options, Wi-Fi lock, buffers; the ExplorerPro server
+  uses plain 64 KB writes and no tricks). What differs is the radio: the app asks Wi-Fi Direct for 5 GHz, while a phone
+  hotspot is on **2.4 GHz** unless it was changed, and 2.4 GHz tops out near 10 MB/s in practice. 8 MB/s is exactly
+  that. A 40 MB/s result for another app means a 5 GHz network was used. The app now **shows it**: on the phone that
+  joined a hotspot or router the session screen says "Wi-Fi 2.4 GHz, link 72 Mbps, about 4 MB/s at best" and, on 2.4
+  GHz, how to fix it (hotspot settings -> 5 GHz band, or use the Wi-Fi Direct code).
+* **Test link speed** (new button once connected): sends 32 MB of throw-away data over one connection and shows MB/s, with
+  no disk and no checksum. If a real file is much slower than this, the app is the limit; if it is the same, the network
+  is. Works only between two 1.5.1 phones (an older phone is never sent the test).
+* **USB cable: the app now notices it, and says what to do.** Before, a hint appeared only after a connection existed and
+  only from the charging state. Now the home screen and the session screen show, as soon as a cable is plugged in, one
+  of: cable found (switch on USB tethering on ONE phone, tap for the settings) / another phone is attached to this phone
+  (switch tethering on THAT phone) / tethering is on, waiting for an address / the USB network is ready. It uses the
+  system's USB state, the devices attached to this phone, and the network interfaces, so it does not depend on one signal.
+* **USB cable: show QR** (new button): like the hotspot code but it offers the cable address only, so the other phone cannot
+  pick Wi-Fi by mistake. Scan it with **Join -> Scan QR**.
+* USB networks are recognised by being "not Wi-Fi, not mobile data, not a tunnel" instead of by a short list of names
+  (makers name them differently); a name that is not a known USB name counts only while something is plugged in, so a
+  phone whose mobile data interface looks like Ethernet is not taken for a cable.
 
 ## What is new in 1.5.0 - hotspot / same Wi-Fi mode, and a report of where the speed goes
 
@@ -320,7 +343,7 @@ Only private (local-network) addresses are accepted, so a scanned code can never
 
 ## Tests
 
-`app/src/test` contains 257 JVM tests (`./gradlew test`) that run the real engine over TCP sockets on localhost:
+`app/src/test` contains 284 JVM tests (`./gradlew test`) that run the real engine over TCP sockets on localhost:
 bit-exact transfer in both directions and simultaneously, cancel in one direction while the other keeps running,
 corruption detection (a flipped bit is caught and only that file fails), automatic reconnect, partial-file cleanup,
 refused batches (no storage), unreadable files, stalled receiver watchdog, a second phone being refused,

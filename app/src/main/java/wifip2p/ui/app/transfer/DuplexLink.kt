@@ -44,7 +44,7 @@ class DuplexLink(
     private val lanes: LaneSupport? = null
 ) {
     /** What this build tells the other phone it can do. */
-    private val myCaps: Int = if (lanes != null) Protocol.CAP_LANES or Protocol.CAP_VERIFIED else 0
+    private val myCaps: Int = Protocol.CAP_PROBE or (if (lanes != null) Protocol.CAP_LANES or Protocol.CAP_VERIFIED else 0)
 
     // The app's callbacks are guarded: an exception in the UI is reported, never allowed to break the link.
     private val outEvents = GuardedEvents(outRaw, ::reportInternal)
@@ -130,6 +130,43 @@ class DuplexLink(
             sendExecutor.execute {
                 if (!session.isClosed && !cancel.cancelled) {
                     session.sendBatch(sources, cancel)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            return false
+        }
+        return true
+    }
+
+    /** What the phone on the other end of the SEND channel said it can do in its HELLO. */
+    @Volatile
+    private var sendPeerCaps = 0
+
+    /**
+     * Link speed test over the send channel: [bytes] of throw-away data, measured with no disk and no checksum in the
+     * way. [onResult] gets the result, or null when the test failed. Returns false when it cannot start (no connection,
+     * or the other phone's app is too old to answer). The test waits for a file that is being sent, it does not cut in.
+     */
+    fun probe(bytes: Long, onResult: (ProbeResult?) -> Unit): Boolean {
+        if (stopped.get() || sendPeerCaps and Protocol.CAP_PROBE == 0) {
+            return false
+        }
+        val session = sender.get() ?: return false
+        if (session.isClosed) {
+            return false
+        }
+        val cancel = sendSlot.cancel
+        try {
+            sendExecutor.execute {
+                val result = try {
+                    if (session.isClosed || cancel.cancelled) null else session.probe(bytes, cancel)
+                } catch (_: Exception) {
+                    null
+                }
+                try {
+                    onResult(result)
+                } catch (_: Exception) {
+                    // a listener that throws must not stop the send thread
                 }
             }
         } catch (_: RejectedExecutionException) {
@@ -297,6 +334,7 @@ class DuplexLink(
         closeQuietly(slot.socket.getAndSet(socket)) // the newest connection wins
         val cancel = CancelToken()
         slot.cancel = cancel
+        sendPeerCaps = peer.caps
         val session = SenderSession(socket, tuning, outEvents, lanesFor(peer))
         admission.opened()
         try {

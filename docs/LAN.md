@@ -39,6 +39,34 @@ wifip2p://l?v=1&a=192.168.43.1,192.168.42.129&o=8765&n=Pixel&x=<16-char token>
   address, produces a new code without leaving the screen. With no network at all it says what to do and waits.
 * Wi-Fi Direct events are ignored in this mode (a group forming in the background must not start a second link).
 
+## Speed: why a hotspot can be slower than Wi-Fi Direct
+
+Both modes use the same engine. The difference is the radio. The app asks Wi-Fi Direct for a 5 GHz group; a phone hotspot is
+on 2.4 GHz unless its settings say otherwise (some phones call it "extend compatibility" / "AP band"). In practice:
+
+| link | typical file-transfer speed |
+|---|---|
+| 2.4 GHz (hotspot default) | 6-10 MB/s |
+| 5 GHz | 25-40 MB/s |
+
+The phone that joined the hotspot shows the band, link rate and a rough ceiling on the session screen, and **Test link
+speed** measures the link without disk or checksum. To compare with another app, run both on the SAME network back to back.
+If the link test says 35 MB/s and a real file says 8, report both numbers: that would point at the app.
+
+## USB cable: what the screens say
+
+| state | meaning | what to do |
+|---|---|---|
+| cable found | plugged in, no network yet | switch on USB tethering on ONE phone |
+| another phone is attached | this phone is the USB host | switch tethering on THAT phone |
+| tethering is on | this phone offers the network, no address seen yet | wait; the other phone needs USB Ethernet (Android 15) |
+| USB network ready | an interface with an address exists | **USB cable: show QR** on one phone, **Join -> Scan QR** on the other |
+
+Phone-to-phone over USB needs one phone as USB device with tethering on, the other as USB host that accepts a USB Ethernet
+interface. If both are older than Android 15 the host phone often never gets an address, and then there is no USB network at
+all: that is a limit of the phone, not of the app. (A byte stream over USB accessory mode would not need the network, but it
+is usually only USB 2.0 speed; not done.)
+
 ## Limits
 
 * **Both phones must be able to see each other.** Many routers and public/guest Wi-Fi networks isolate clients ("AP

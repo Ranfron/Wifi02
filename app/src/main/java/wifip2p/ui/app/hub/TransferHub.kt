@@ -32,8 +32,10 @@ import wifip2p.ui.app.storage.FolderWalker
 import wifip2p.ui.app.storage.UriSendSource
 import wifip2p.ui.app.transfer.ChannelDirection
 import wifip2p.ui.app.lan.LanCode
+import wifip2p.ui.app.lan.LanKind
 import wifip2p.ui.app.lan.LanNet
 import wifip2p.ui.app.lan.LanNetwork
+import wifip2p.ui.app.lan.LinkQuality
 import wifip2p.ui.app.transfer.ConnectCode
 import wifip2p.ui.app.transfer.DuplexLink
 import wifip2p.ui.app.transfer.FileIncomingStore
@@ -198,6 +200,7 @@ class TransferHub(
     private var lanReady = false
     private var lanTarget: LanCode? = null
     private var lanAddresses: List<String> = emptyList()
+    private var lanCableOnly = false
 
     // Automatic reconnect: the last QR code, or the last device found by search.
     private var lastQrText: String? = null
@@ -252,6 +255,8 @@ class TransferHub(
             pendingShare = pendingShareCount()
         )
         startService()
+        main.removeCallbacks(usbWatch)
+        main.post(usbWatch) // the cable hint is useful before any connection exists
         val controller = P2pController(app, p2pListener)
         p2p = controller
         if (!controller.isSupported) {
@@ -280,12 +285,13 @@ class TransferHub(
      * Wi-Fi Direct group is created (that could even drop the hotspot connection). The QR code carries this phone's
      * addresses and a one-time token; a guest without that token is refused.
      */
-    fun beginLanHost() {
+    fun beginLanHost(cableOnly: Boolean = false) {
         if (mutableState.value.role != Role.NONE) {
             end()
         }
         resetFacts()
         lanMode = true
+        lanCableOnly = cableOnly
         mutableState.value = HubState(
             role = Role.HOST,
             phase = Phase.PREPARING,
@@ -297,15 +303,19 @@ class TransferHub(
         startService()
         startLanHost()
         main.postDelayed(lanWatch, LAN_WATCH_MS)
+        main.removeCallbacks(usbWatch)
+        main.post(usbWatch)
     }
 
     /** (Re)builds the code from the addresses this phone has right now. */
     private fun startLanHost() {
-        val addresses = LanNet.hostAddresses(LanNetwork.scan(app))
+        val found = LanNet.hostAddresses(LanNetwork.scan(app))
+        // "USB cable" mode offers the cable only, so that the other phone cannot pick Wi-Fi by mistake
+        val addresses = if (lanCableOnly) found.filter { it.kind == LanKind.CABLE } else found
         if (addresses.isEmpty()) {
             lanReady = false
             lanAddresses = emptyList()
-            errorText = app.getString(R.string.lan_no_network)
+            errorText = if (lanCableOnly) usbHelp(UsbCable.state(app)) else app.getString(R.string.lan_no_network)
             mutableState.update { it.copy(qr = null, qrUnavailable = false) }
             publish()
             return
@@ -1328,26 +1338,64 @@ class TransferHub(
     /** While a link exists, looks every few seconds at what the USB port is doing (for the hint on the screen). */
     private val usbWatch = object : Runnable {
         override fun run() {
-            if (link == null) {
+            if (mutableState.value.role == Role.NONE) {
                 return
             }
+            val lan = lanMode
             worker.execute {
                 val usb = try {
                     UsbCable.state(app)
                 } catch (_: Exception) {
                     UsbState.NONE
                 }
-                mutableState.update { if (it.usb == usb) it else it.copy(usb = usb) }
+                // in same-network mode: the band and link rate of the Wi-Fi this phone is a client of
+                val quality = if (lan) LinkQuality.read(app) else null
+                mutableState.update {
+                    if (it.usb == usb && it.link == quality) it else it.copy(usb = usb, link = quality)
+                }
             }
             main.postDelayed(this, USB_WATCH_MS)
         }
     }
 
+    /**
+     * Link speed test: sends throw-away data over the connection and shows the speed, with no disk and no checksum in
+     * the way. If a real file is much slower than this, the app is the limit; if it is about the same, the network is.
+     */
+    fun runLinkTest() {
+        val l = link ?: return
+        if (mutableState.value.linkTest == app.getString(R.string.linktest_running)) {
+            return
+        }
+        mutableState.update { it.copy(linkTest = app.getString(R.string.linktest_running)) }
+        val started = l.probe(LINK_TEST_BYTES) { result ->
+            val text = if (result == null) {
+                app.getString(R.string.linktest_failed)
+            } else {
+                app.getString(R.string.linktest_result, String.format(java.util.Locale.US, "%.1f", result.megabytesPerSecond))
+            }
+            mutableState.update { it.copy(linkTest = text) }
+        }
+        if (!started) {
+            mutableState.update { it.copy(linkTest = app.getString(R.string.linktest_unsupported)) }
+        }
+    }
+
+    /** What to do next, for the state of the cable: the text for the screen when the cable cannot be used yet. */
+    private fun usbHelp(state: UsbState): String = app.getString(
+        when (state) {
+            UsbState.NONE -> R.string.usb_help_none
+            UsbState.CABLE -> R.string.usb_help_cable
+            UsbState.HOST_PEER -> R.string.usb_help_host_peer
+            UsbState.TETHER_ON -> R.string.usb_help_tether_on
+            UsbState.NETWORK -> R.string.usb_help_network
+        }
+    )
+
     private fun stopLink() {
-        main.removeCallbacks(usbWatch)
         mutableState.update {
-            if (it.lanes == null && it.usb == UsbState.NONE && it.laneReport == null) it
-            else it.copy(lanes = null, usb = UsbState.NONE, laneReport = null)
+            if (it.lanes == null && it.usb == UsbState.NONE && it.laneReport == null && it.link == null && it.linkTest == null) it
+            else it.copy(lanes = null, usb = UsbState.NONE, laneReport = null, link = null, linkTest = null)
         }
         link?.stop()
         link = null
@@ -1683,6 +1731,7 @@ class TransferHub(
         lanReady = false
         lanTarget = null
         lanAddresses = emptyList()
+        lanCableOnly = false
         rejoinAttempts = 0
         autoReconnectAttempts = 0
         synchronized(lock) {
@@ -1741,6 +1790,7 @@ class TransferHub(
         const val RETRY_DELAY_MS = 2_500L
         const val USB_WATCH_MS = 3_000L
         const val LAN_WATCH_MS = 3_000L
+        const val LINK_TEST_BYTES = 32L * 1024 * 1024
 
         /** Where each try looks for the other phone's group: anywhere first, then only 5 GHz, then only 2.4 GHz. */
         val CONNECT_BAND_HINTS = intArrayOf(ConnectBand.AUTO, ConnectBand.FIVE_GHZ, ConnectBand.TWO_GHZ)

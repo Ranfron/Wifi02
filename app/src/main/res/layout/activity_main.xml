@@ -441,6 +441,28 @@
                     app:icon="@drawable/ic_qr_code"
                     app:iconGravity="textStart" />
 
+                <!-- Two phones joined by a USB cable (USB tethering): the code offers the cable only -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnUsbQr"
+                    style="@style/Widget.App.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:minHeight="56dp"
+                    android:text="@string/usb_show_qr"
+                    app:icon="@drawable/ic_qr_code"
+                    app:iconGravity="textStart" />
+
+                <!-- What the USB cable is doing right now, and the next step -->
+                <TextView
+                    android:id="@+id/tvUsbStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorPrimary"
+                    android:visibility="gone" />
+
                 <!-- Ready check: everything the phone needs before it can connect -->
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Widget.App.Card"

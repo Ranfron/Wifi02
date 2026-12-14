@@ -5,6 +5,7 @@ import wifip2p.ui.app.band.Band
 import wifip2p.ui.app.p2p.P2pPeer
 import wifip2p.ui.app.transfer.FileState
 import wifip2p.ui.app.transfer.StripeInfo
+import wifip2p.ui.app.lan.LinkInfo
 import wifip2p.ui.app.usb.UsbState
 
 /**
@@ -106,7 +107,11 @@ data class HubState(
     /** Same-network mode (hotspot / same Wi-Fi / cable): no Wi-Fi Direct group, the QR code carries addresses. */
     val lan: Boolean = false,
     /** Where the bytes of the last big file went ("main 18.2 - USB 64.0 MB/s ..."), shown until the next one starts. */
-    val laneReport: String? = null
+    val laneReport: String? = null,
+    /** The Wi-Fi connection this phone is a client of (same-network mode only): band, link rate, signal. */
+    val link: LinkInfo? = null,
+    /** The line about the link speed test ("Testing...", the result, or why it did not work). */
+    val linkTest: String? = null
 )
 
 val TransferItem.isFinished: Boolean

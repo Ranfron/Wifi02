@@ -68,6 +68,7 @@ class ReceiverSession(
                 val frame = FrameIO.read(input)
                 when (frame.type) {
                     Protocol.TYPE_HEARTBEAT -> Unit
+                    Protocol.TYPE_PROBE -> onProbe(Probe.parse(frame))
                     Protocol.TYPE_BATCH -> onBatch(BatchInfo.parse(frame))
                     Protocol.TYPE_FILE -> onFile(FileHeader.parse(frame), cancel)
                     Protocol.TYPE_BATCH_END -> {
@@ -98,6 +99,22 @@ class ReceiverSession(
         }, "wfp2p-receiver-heartbeat")
         thread.isDaemon = true
         thread.start()
+    }
+
+    /** Link speed test: read the throw-away bytes as fast as they come, then say that they are all here. */
+    @Throws(IOException::class)
+    private fun onProbe(probe: Probe) {
+        val scratch = ByteArray(tuning.chunkSize)
+        var left = probe.bytes
+        socket.soTimeout = tuning.stallTimeoutMs
+        while (left > 0) {
+            val n = input.read(scratch, 0, minOf(scratch.size.toLong(), left).toInt())
+            if (n < 0) {
+                throw EOFException("The link test was cut short")
+            }
+            left -= n
+        }
+        write(ProbeDone(probe.id).toFrame())
     }
 
     @Throws(IOException::class)

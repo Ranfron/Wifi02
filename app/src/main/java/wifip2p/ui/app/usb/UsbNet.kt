@@ -27,9 +27,24 @@ data class NetIface(
  */
 object UsbNet {
 
-    private val USB_NAMES = Regex("^(rndis|usb|ncm|eth|enx|enp\\d+s\\d+u)[0-9a-f]*$", RegexOption.IGNORE_CASE)
+    /**
+     * Everything that is certainly NOT a cable: loopback, Wi-Fi (client, hotspot, Wi-Fi Direct, Aware), mobile data,
+     * VPNs and tunnels, Bluetooth tethering. Interface names of USB networks differ between makers and Android versions
+     * (rndis0, usb0, ncm0, eth0, enx..., ethernet0 ...), so a cable is recognised by being none of the above.
+     */
+    private val NOT_A_CABLE = Regex(
+        "^(lo|wlan\\d+|ap\\d*|swlan\\d*|softap\\d*|wifi.*|p2p.*|nan\\d*|aware.*|wigig.*|rmnet.*|r_rmnet.*|ccmni.*|" +
+                "seth.*|v4-.*|clat.*|dummy.*|tun.*|tap.*|ppp.*|ipsec.*|ip6tnl.*|ip_vti.*|ip6_vti.*|sit\\d*|ifb.*|bt-pan.*|bnep.*|" +
+                "rev_rmnet.*|docker.*|veth.*|br\\d*|sipa.*|wwan.*|ccinet.*|pdp.*|qmi.*|epdg.*|ims.*|mobile.*|cellular.*)$",
+        RegexOption.IGNORE_CASE
+    )
 
-    fun isUsbName(name: String): Boolean = USB_NAMES.matches(name)
+    fun isUsbName(name: String): Boolean = name.isNotBlank() && !NOT_A_CABLE.matches(name)
+
+    /** The names Android and the kernel really use for a USB network. Any other name that is not excluded is only "maybe". */
+    private val STRONG = Regex("^(rndis|usb|ncm|eth|enx|ethernet)[0-9a-z_]*$", RegexOption.IGNORE_CASE)
+
+    fun isStrongUsbName(name: String): Boolean = isUsbName(name) && STRONG.matches(name)
 
     /** The interfaces that look like a USB network that is up and has a local address. */
     fun usbInterfaces(all: List<NetIface>): List<NetIface> = all.filter { iface ->

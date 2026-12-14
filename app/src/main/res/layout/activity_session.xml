@@ -105,6 +105,26 @@
                                 android:textAppearance="?attr/textAppearanceBodySmall"
                                 android:textColor="?attr/colorPrimary"
                                 android:visibility="gone" />
+
+                            <!-- Same-network mode: the Wi-Fi band and rate of this phone's connection -->
+                            <TextView
+                                android:id="@+id/tvLink"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:visibility="gone" />
+
+                            <!-- Link speed test: raw speed of the connection, no disk and no checksum -->
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnLinkTest"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/linktest_button"
+                                android:visibility="gone" />
                         </LinearLayout>
                     </LinearLayout>
 

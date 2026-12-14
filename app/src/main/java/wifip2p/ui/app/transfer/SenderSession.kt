@@ -236,6 +236,41 @@ class SenderSession(
      * Sends all [sources]. Never throws: every file gets exactly one
      * [SessionEvents.onFileFinished] callback and the returned [BatchResult] summarises the batch.
      */
+    /**
+     * Link speed test: sends [bytes] of throw-away data over this one connection and measures the time until the
+     * receiver confirms it has them all. No disk on either side, no checksum, no lanes: only what the link itself and
+     * the connection can do. Compared with a real file it shows whether the speed is limited by the network or by
+     * something in the app.
+     */
+    @Throws(IOException::class)
+    fun probe(bytes: Long, cancel: CancelToken): ProbeResult {
+        batchLock.lock()
+        try {
+            val id = (System.nanoTime() and 0x7FFFFFFF).toInt()
+            val block = ByteArray(tuning.chunkSize).also { java.util.Random(7).nextBytes(it) }
+            write(Probe(id, bytes).toFrame())
+            val started = System.nanoTime()
+            synchronized(writeLock) {
+                var left = bytes
+                while (left > 0) {
+                    cancel.throwIfCancelled()
+                    val n = minOf(block.size.toLong(), left).toInt()
+                    output.write(block, 0, n)
+                    left -= n
+                    touch()
+                }
+                output.flush()
+            }
+            val done = ProbeDone.parse(awaitFrame(Protocol.TYPE_PROBE_DONE, tuning.stallTimeoutMs.toLong(), cancel))
+            if (done.id != id) {
+                throw ProtocolException("Out-of-order link test answer")
+            }
+            return ProbeResult(bytes, System.nanoTime() - started)
+        } finally {
+            batchLock.unlock()
+        }
+    }
+
     fun sendBatch(sources: List<SendSource>, cancel: CancelToken): BatchResult {
         batchLock.lock()
         try {

@@ -320,13 +320,30 @@
 
     <!-- Same network: hotspot / same Wi-Fi / USB cable -->
     <string name="lan_show_qr">Hotspot or same Wi-Fi: show QR</string>
-    <string name="qr_lan_note">Both phones must be on the same hotspot or Wi-Fi (or joined by a USB cable). Scan this code with the other phone.</string>
+    <string name="qr_lan_note">Both phones must be on the same hotspot or Wi-Fi (or joined by a USB cable). Scan this code with the other phone. For speed set the hotspot to 5 GHz: 2.4 GHz is slow.</string>
     <string name="lan_no_network">No hotspot or Wi-Fi network found. Switch on this phone\'s hotspot, or connect to the same Wi-Fi as the other phone. The code appears by itself.</string>
-    <string name="lan_not_same_network">This phone is not on the same network as the code. Join the same hotspot or Wi-Fi first, then scan again.</string>
+    <string name="lan_not_same_network">This phone is not on the same network as the code. Join the same hotspot or Wi-Fi first, then scan again. On a USB cable this phone must get an address on the cable too: it needs USB Ethernet support (Android 15 has it).</string>
     <string name="lan_unreachable">The other phone cannot be reached. Both phones must be on the same hotspot or Wi-Fi. Some Wi-Fi networks stop phones from seeing each other: use a phone hotspot, or the normal Wi-Fi Direct code.</string>
 
     <string name="turbo_report">⚡ Last big file, MB/s: %1$s</string>
     <string name="turbo_lane_main">main</string>
     <string name="turbo_lane_usb">USB</string>
     <string name="turbo_lane_n">lane %1$d</string>
+
+    <!-- USB cable help, one text per state of the cable -->
+    <string name="usb_show_qr">USB cable: show QR</string>
+    <string name="usb_help_none">No USB cable found. Plug the cable into both phones, then switch on USB tethering on ONE of them.</string>
+    <string name="usb_help_cable">USB cable found. Switch on USB tethering on ONE phone (tap here for the settings). If the other phone asks what controls USB, choose \"This device\".</string>
+    <string name="usb_help_host_peer">Another phone is attached to this phone by the cable. Switch on USB tethering on THAT phone (tap here for the settings).</string>
+    <string name="usb_help_tether_on">USB tethering is on. Waiting for an address on the cable. The other phone must support USB Ethernet (Android 15 does); if nothing changes, switch tethering off and on, or swap the roles.</string>
+    <string name="usb_help_network">⚡ The USB network is ready. Tap \"USB cable: show QR\" on one phone and scan the code with the other phone.</string>
+    <string name="link_info">Wi-Fi %1$s, link %2$d Mbps, about %3$d MB/s at best</string>
+    <string name="link_info_short">Wi-Fi %1$s</string>
+    <string name="link_slow_band">2.4 GHz is slow (about 8-10 MB/s at most). Put the hotspot on 5 GHz in the hotspot settings, or use the Wi-Fi Direct code, which uses 5 GHz.</string>
+
+    <string name="linktest_button">Test link speed</string>
+    <string name="linktest_running">Testing the link...</string>
+    <string name="linktest_result">Link test, this phone to the other, one connection: %1$s MB/s</string>
+    <string name="linktest_failed">The link test did not finish.</string>
+    <string name="linktest_unsupported">The other phone\'s app is too old for the link test.</string>
 </resources>

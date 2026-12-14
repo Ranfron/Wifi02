@@ -321,13 +321,30 @@
 
     <!-- एक ही नेटवर्क: हॉटस्पॉट / वही Wi-Fi / USB केबल -->
     <string name="lan_show_qr">हॉटस्पॉट या वही Wi-Fi: QR दिखाएँ</string>
-    <string name="qr_lan_note">दोनों फ़ोन एक ही हॉटस्पॉट या Wi-Fi पर होने चाहिए (या USB केबल से जुड़े)। यह कोड दूसरे फ़ोन से स्कैन करें।</string>
+    <string name="qr_lan_note">दोनों फ़ोन एक ही हॉटस्पॉट या Wi-Fi पर होने चाहिए (या USB केबल से जुड़े)। यह कोड दूसरे फ़ोन से स्कैन करें। तेज़ी के लिए हॉटस्पॉट 5 GHz पर रखें: 2.4 GHz धीमा है।</string>
     <string name="lan_no_network">कोई हॉटस्पॉट या Wi-Fi नेटवर्क नहीं मिला। इस फ़ोन का हॉटस्पॉट चालू करें, या दूसरे फ़ोन वाले Wi-Fi से जुड़ें। कोड अपने आप दिख जाएगा।</string>
-    <string name="lan_not_same_network">यह फ़ोन कोड वाले नेटवर्क पर नहीं है। पहले उसी हॉटस्पॉट या Wi-Fi से जुड़ें, फिर दोबारा स्कैन करें।</string>
+    <string name="lan_not_same_network">यह फ़ोन कोड वाले नेटवर्क पर नहीं है। पहले उसी हॉटस्पॉट या Wi-Fi से जुड़ें, फिर दोबारा स्कैन करें। USB केबल पर इस फ़ोन को भी केबल पर पता मिलना चाहिए: इसके लिए USB Ethernet चाहिए (Android 15 में है)।</string>
     <string name="lan_unreachable">दूसरा फ़ोन नहीं मिल रहा। दोनों फ़ोन एक ही हॉटस्पॉट या Wi-Fi पर होने चाहिए। कुछ Wi-Fi नेटवर्क फ़ोनों को एक-दूसरे से मिलने नहीं देते: फ़ोन का हॉटस्पॉट या सामान्य Wi-Fi Direct कोड इस्तेमाल करें।</string>
 
     <string name="turbo_report">⚡ पिछली बड़ी फ़ाइल, MB/s: %1$s</string>
     <string name="turbo_lane_main">मुख्य</string>
     <string name="turbo_lane_usb">USB</string>
     <string name="turbo_lane_n">लेन %1$d</string>
+
+    <!-- USB केबल: केबल की हर हालत के लिए एक मदद-पाठ -->
+    <string name="usb_show_qr">USB केबल: QR दिखाएँ</string>
+    <string name="usb_help_none">कोई USB केबल नहीं मिली। केबल दोनों फ़ोन में लगाएँ, फिर किसी एक फ़ोन में USB टेदरिंग चालू करें।</string>
+    <string name="usb_help_cable">USB केबल मिली। किसी एक फ़ोन में USB टेदरिंग चालू करें (सेटिंग के लिए यहाँ टैप करें)। अगर दूसरा फ़ोन पूछे कि USB कौन चलाएगा, तो \"यह डिवाइस\" चुनें।</string>
+    <string name="usb_help_host_peer">इस फ़ोन से केबल के ज़रिए दूसरा फ़ोन जुड़ा है। उस फ़ोन में USB टेदरिंग चालू करें (सेटिंग के लिए यहाँ टैप करें)।</string>
+    <string name="usb_help_tether_on">USB टेदरिंग चालू है। केबल पर पते का इंतज़ार है। दूसरे फ़ोन को USB Ethernet चलाना आना चाहिए (Android 15 में आता है); कुछ न बदले तो टेदरिंग बंद-चालू करें, या फ़ोनों की भूमिका बदलें।</string>
+    <string name="usb_help_network">⚡ USB नेटवर्क तैयार है। एक फ़ोन में \"USB केबल: QR दिखाएँ\" दबाएँ और दूसरे फ़ोन से कोड स्कैन करें।</string>
+    <string name="link_info">Wi-Fi %1$s, लिंक %2$d Mbps, ज़्यादा से ज़्यादा लगभग %3$d MB/s</string>
+    <string name="link_info_short">Wi-Fi %1$s</string>
+    <string name="link_slow_band">2.4 GHz धीमा है (ज़्यादा से ज़्यादा लगभग 8-10 MB/s)। हॉटस्पॉट की सेटिंग में उसे 5 GHz पर करें, या Wi-Fi Direct कोड इस्तेमाल करें, जो 5 GHz पर चलता है।</string>
+
+    <string name="linktest_button">लिंक की स्पीड जाँचें</string>
+    <string name="linktest_running">लिंक जाँचा जा रहा है...</string>
+    <string name="linktest_result">लिंक टेस्ट, इस फ़ोन से दूसरे फ़ोन तक, एक कनेक्शन: %1$s MB/s</string>
+    <string name="linktest_failed">लिंक टेस्ट पूरा नहीं हुआ।</string>
+    <string name="linktest_unsupported">दूसरे फ़ोन का ऐप लिंक टेस्ट के लिए बहुत पुराना है।</string>
 </resources>

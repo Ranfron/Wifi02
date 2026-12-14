@@ -22,6 +22,9 @@ import wifip2p.ui.app.R
 import wifip2p.ui.app.databinding.ActivityMainBinding
 import wifip2p.ui.app.transferHub
 import wifip2p.ui.app.hub.Role
+import wifip2p.ui.app.usb.UsbCable
+import wifip2p.ui.app.usb.UsbMonitor
+import wifip2p.ui.app.usb.UsbState
 import wifip2p.ui.app.util.PermissionFlow
 import wifip2p.ui.app.util.Permissions
 import wifip2p.ui.app.util.SystemChecks
@@ -41,6 +44,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingRole: Role? = null
     private var pendingSearch = false
     private var pendingLan = false
+    private var pendingUsb = false
+    private var usbMonitor: UsbMonitor? = null
     private var pulses: List<ObjectAnimator> = emptyList()
 
     private val permissionFlow = PermissionFlow(
@@ -50,11 +55,13 @@ class MainActivity : AppCompatActivity() {
             val role = pendingRole
             val search = pendingSearch
             val lan = pendingLan
+            val usb = pendingUsb
+            pendingUsb = false
             pendingRole = null
             pendingSearch = false
             pendingLan = false
             if (role != null) {
-                SessionActivity.start(this, role, startSearch = search, lan = lan)
+                SessionActivity.start(this, role, startSearch = search, lan = lan, usb = usb)
             }
         },
         onDenied = {
@@ -75,6 +82,14 @@ class MainActivity : AppCompatActivity() {
         binding.btnScanQr.setOnClickListener { open(Role.JOIN) }
         binding.btnSearchPhones.setOnClickListener { open(Role.JOIN, search = true) }
         binding.btnLanQr.setOnClickListener { open(Role.HOST, lan = true) }
+        binding.btnUsbQr.setOnClickListener { open(Role.HOST, lan = true, usb = true) }
+        binding.tvUsbStatus.setOnClickListener {
+            try {
+                startActivity(UsbCable.tetherSettings())
+            } catch (_: Exception) {
+                // no such screen on this phone: the text still says what to do
+            }
+        }
         binding.btnHistory.setOnClickListener { startActivity(Intent(this, HistoryActivity::class.java)) }
         binding.btnSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         binding.btnSetup.setOnClickListener { permissionFlow.ensure() }
@@ -97,17 +112,35 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshChecks()
         startPulse()
+        // what the USB cable is doing, from the moment it is plugged in (no connection needed)
+        usbMonitor = UsbMonitor(this) { renderUsb(it) }.also { it.start() }
     }
 
     override fun onPause() {
+        usbMonitor?.stop()
+        usbMonitor = null
         stopPulse()
         super.onPause()
     }
 
-    private fun open(role: Role, search: Boolean = false, lan: Boolean = false) {
+    private fun renderUsb(state: UsbState) {
+        val text = when (state) {
+            UsbState.NONE -> null
+            UsbState.CABLE -> getString(R.string.usb_help_cable)
+            UsbState.HOST_PEER -> getString(R.string.usb_help_host_peer)
+            UsbState.TETHER_ON -> getString(R.string.usb_help_tether_on)
+            UsbState.NETWORK -> getString(R.string.usb_help_network)
+        }
+        binding.tvUsbStatus.text = text
+        binding.tvUsbStatus.visibility = if (text == null) View.GONE else View.VISIBLE
+        binding.tvUsbStatus.isClickable = state != UsbState.NONE && state != UsbState.NETWORK
+    }
+
+    private fun open(role: Role, search: Boolean = false, lan: Boolean = false, usb: Boolean = false) {
         pendingRole = role
         pendingSearch = search
         pendingLan = lan
+        pendingUsb = usb
         // Opens the quick setup screen first while something required is still missing.
         permissionFlow.ensure()
     }
