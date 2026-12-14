@@ -346,4 +346,11 @@
     <string name="linktest_result">Link test, this phone to the other, one connection: %1$s MB/s</string>
     <string name="linktest_failed">The link test did not finish.</string>
     <string name="linktest_unsupported">The other phone\'s app is too old for the link test.</string>
+
+    <!-- Speed graph and warnings on files that can run something (1.6.0) -->
+    <string name="speed_stats">Peak %1$s · Average %2$s</string>
+    <string name="risky_app">App file: install only if you trust it</string>
+    <string name="risky_program">Program file: do not run it unless you trust it</string>
+    <string name="risky_script">Script file: do not run it unless you trust it</string>
+    <string name="risky_disguised">Looks like a document, but it is a program</string>
 </resources>

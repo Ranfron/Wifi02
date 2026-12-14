@@ -331,4 +331,11 @@
     <string name="linktest_result">Link test, is phone se dusre phone tak, ek connection: %1$s MB/s</string>
     <string name="linktest_failed">Link test poora nahi hua.</string>
     <string name="linktest_unsupported">Dusre phone ka app link test ke liye bahut purana hai.</string>
+
+    <!-- Speed graph and warnings on files that can run something (1.6.0) -->
+    <string name="speed_stats">Sabse tez %1$s · Average %2$s</string>
+    <string name="risky_app">App file: bharosa ho tabhi install karein</string>
+    <string name="risky_program">Program file: bharosa na ho to na chalayein</string>
+    <string name="risky_script">Script file: bharosa na ho to na chalayein</string>
+    <string name="risky_disguised">Document jaisi dikhti hai, par asal me program hai</string>
 </resources>

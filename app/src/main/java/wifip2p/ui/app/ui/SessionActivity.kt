@@ -550,9 +550,11 @@ class SessionActivity : AppCompatActivity() {
 
     private fun renderTransfers(state: HubState) {
         cardOut.root.show(state.activeOut != null)
-        state.activeOut?.let { showCard(cardOut, it, R.string.label_sending) }
+        val out = state.activeOut
+        if (out != null) showCard(cardOut, out, R.string.label_sending) else cardOut.spark.reset()
         cardIn.root.show(state.activeIn != null)
-        state.activeIn?.let { showCard(cardIn, it, R.string.label_receiving) }
+        val incoming = state.activeIn
+        if (incoming != null) showCard(cardIn, incoming, R.string.label_receiving) else cardIn.spark.reset()
 
         val showFiles = state.phase == Phase.CONNECTED || filesTab
         transferAdapter.submitList(if (showFiles) state.items else emptyList())
@@ -597,10 +599,21 @@ class SessionActivity : AppCompatActivity() {
             card.ivDirection.setBackgroundResource(if (sending) R.drawable.bg_badge_send else R.drawable.bg_badge_receive)
             card.ivDirection.setColorFilter(accent)
             card.progressBar.setIndicatorColor(accent)
+            card.spark.setColor(accent)
+            // a faint tint of the direction behind the whole card (violet = send, green = receive)
+            card.root.setCardBackgroundColor(getColor(if (sending) R.color.dir_send_card else R.color.dir_receive_card))
         }
         card.tvFileName.text = FileNames.leafOf(active.name)
         card.progressBar.setProgressCompat(permille, true)
         card.tvSpeed.text = speedLine(Formatters.speed(active.bytesPerSecond), Formatters.duration(active.etaSeconds))
+        // the little graph and the peak are drawn from the speed this screen already has
+        card.spark.push(active.bytesPerSecond)
+        val peak = card.spark.peak
+        card.tvPeak.text = if (peak > 0) {
+            getString(R.string.speed_stats, Formatters.speed(peak), Formatters.speed(card.spark.average))
+        } else {
+            ""
+        }
         card.tvFileProgress.text = getString(
             R.string.file_progress,
             Formatters.size(active.fileBytes), Formatters.size(active.fileSize), filePercent

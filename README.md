@@ -1,9 +1,28 @@
-# WifiP2P 1.5.1
+# WifiP2P 1.6.0
 
 Fast file transfer between two Android phones over **Wi-Fi Direct** - no internet, no router, no mobile data.
 Any file type, any number of files, any size. English and Hindi UI, light and dark theme.
 
 Original idea: [Android file transfer without network](https://juejin.cn/post/6844903565186596872)
+
+## What is new in 1.6.0 - a card that shows the speed, and safer names
+
+Nothing in the transfer engine changed (`ChunkPipe`, `Stripe`, `Lanes`, `DuplexLink`, `Records`, the sender and the
+receiver are byte-for-byte the same as 1.5.1), the wire protocol is unchanged, and `key.jks` is untouched. 1.6.0 talks to
+1.5.1 and the other way round. A connected phone still sends and receives with no question asked.
+
+* **Liquid progress bar** (`LiquidProgressView`): the transfer card fills like a liquid in the colour of the direction
+  (violet = sending, green = receiving), with a soft wave at the front and a sheen. It draws only while it is visible and
+  not finished, stops when animations are switched off in the system settings, and lives on the UI thread only.
+* **Live speed graph** (`SpeedSparklineView` + `SpeedTrend`): the last ~12 seconds of the speed as a smooth filled line
+  under the bar, with **peak and average** below it. A drop (a lane lost, a pause) is visible at a glance. The card is
+  tinted in the colour of its direction.
+* **Safer received names**: direction controls (U+202E and friends), zero-width and other invisible characters, and
+  broken surrogates are removed or replaced, so `invoice<RLO>fdp.exe` can no longer be drawn as `invoiceexe.pdf`. Hindi
+  joiners (ZWJ / ZWNJ) and emoji are kept.
+* **Marked, never blocked**: a received file that can run something (APK, exe, scripts) gets an amber note in the list, and
+  `invoice.pdf.exe` is called out as "looks like a document, but it is a program". No prompt, no refusal.
+* Tests: 14 new JVM tests (`NameSafetyTest`).
 
 ## What is new in 1.5.1 - the cable is seen, and the slow hotspot is explained
 

@@ -347,4 +347,11 @@
     <string name="linktest_result">लिंक टेस्ट, इस फ़ोन से दूसरे फ़ोन तक, एक कनेक्शन: %1$s MB/s</string>
     <string name="linktest_failed">लिंक टेस्ट पूरा नहीं हुआ।</string>
     <string name="linktest_unsupported">दूसरे फ़ोन का ऐप लिंक टेस्ट के लिए बहुत पुराना है।</string>
+
+    <!-- Speed graph and warnings on files that can run something (1.6.0) -->
+    <string name="speed_stats">सर्वाधिक %1$s · औसत %2$s</string>
+    <string name="risky_app">ऐप फ़ाइल: भरोसा हो तभी इंस्टॉल करें</string>
+    <string name="risky_program">प्रोग्राम फ़ाइल: भरोसा न हो तो न चलाएँ</string>
+    <string name="risky_script">स्क्रिप्ट फ़ाइल: भरोसा न हो तो न चलाएँ</string>
+    <string name="risky_disguised">दस्तावेज़ जैसी दिखती है, पर असल में प्रोग्राम है</string>
 </resources>

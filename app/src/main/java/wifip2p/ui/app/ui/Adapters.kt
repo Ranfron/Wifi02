@@ -21,6 +21,7 @@ import wifip2p.ui.app.files.FileKind
 import wifip2p.ui.app.transfer.FileNames
 import wifip2p.ui.app.transfer.FileState
 import wifip2p.ui.app.transfer.Formatters
+import wifip2p.ui.app.transfer.RiskyFile
 import java.io.File
 
 private val PEER_DIFF = object : DiffUtil.ItemCallback<P2pPeer>() {
@@ -144,7 +145,25 @@ class TransferAdapter(
         // a file of a sent folder is named "Trip/day1/a.jpg": the name is the title, the folder goes to the info line
         val folder = FileNames.dirOf(item.name)
         binding.tvName.text = FileNames.leafOf(item.name)
-        binding.tvInfo.text = if (folder.isEmpty()) info else context.getString(R.string.join_dot, folder, info)
+        var infoText = if (folder.isEmpty()) info else context.getString(R.string.join_dot, folder, info)
+
+        // A file that can run something (APK, exe, script) gets a note in amber. Nothing is asked and nothing is
+        // blocked - a connected phone sends whatever it likes - the note only keeps nobody from installing by accident.
+        val leaf = FileNames.leafOf(item.name)
+        val risky = if (outgoing) null else RiskyFile.kindOf(leaf)
+        if (risky != null) {
+            val note = when {
+                RiskyFile.hasDoubleExtension(leaf) -> R.string.risky_disguised
+                risky == RiskyFile.Kind.APP -> R.string.risky_app
+                risky == RiskyFile.Kind.PROGRAM -> R.string.risky_program
+                else -> R.string.risky_script
+            }
+            infoText = context.getString(R.string.join_dot, context.getString(note), infoText)
+            if (item.state == FileState.DONE || item.state == FileState.ACTIVE) {
+                binding.tvInfo.setTextColor(ContextCompat.getColor(context, R.color.warn_accent))
+            }
+        }
+        binding.tvInfo.text = infoText
 
         // the kind of file; a received photo or video shows itself
         val kind = FileKind.of(item.name)

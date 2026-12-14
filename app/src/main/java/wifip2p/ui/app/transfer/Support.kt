@@ -194,9 +194,26 @@ object FileNames {
             name = name.substring(cut + 1)
         }
         val builder = StringBuilder(name.length)
-        for (ch in name) {
-            val bad = ch.code < 0x20 || ch.code == 0x7F || ILLEGAL.indexOf(ch) >= 0
-            builder.append(if (bad) '_' else ch)
+        var i = 0
+        while (i < name.length) {
+            val ch = name[i]
+            i++
+            when {
+                // A complete surrogate pair is one character (an emoji): keep both halves together.
+                Character.isHighSurrogate(ch) && i < name.length && Character.isLowSurrogate(name[i]) -> {
+                    builder.append(ch).append(name[i])
+                    i++
+                }
+                // Half of a pair on its own cannot be stored or shown.
+                Character.isSurrogate(ch) -> builder.append('_')
+                ch.code < 0x20 || ch.code == 0x7F || ILLEGAL.indexOf(ch) >= 0 -> builder.append('_')
+                // Direction controls redraw a name: "invoice" + U+202E + "fdp.exe" reads "invoiceexe.pdf".
+                isDirectionControl(ch) -> builder.append('_')
+                // Other invisible characters (zero-width space, BOM, word joiner...) can hide where an extension
+                // starts; they are dropped. ZWJ / ZWNJ stay: Hindi conjuncts and Persian need them.
+                isInvisible(ch) -> Unit
+                else -> builder.append(ch)
+            }
         }
         name = builder.toString().trim().trimEnd('.', ' ')
         if (name.isEmpty()) {
@@ -212,6 +229,40 @@ object FileNames {
             name = base + extension
         }
         return name
+    }
+
+    /** Left-to-right / right-to-left marks, embeddings, overrides and isolates (they reorder what is shown). */
+    private fun isDirectionControl(ch: Char): Boolean {
+        val c = ch.code
+        return c == 0x061C || c == 0x200E || c == 0x200F || c in 0x202A..0x202E || c in 0x2066..0x2069
+    }
+
+    /** Characters with no width (Unicode "format" characters, line / paragraph separators) except ZWJ and ZWNJ. */
+    private fun isInvisible(ch: Char): Boolean {
+        val c = ch.code
+        if (c == 0x200C || c == 0x200D) {
+            return false
+        }
+        return Character.getType(ch) == Character.FORMAT.toInt() ||
+            c == 0x2028 || c == 0x2029 || c == 0x180E
+    }
+
+    /** True when [raw] holds characters [sanitize] had to change or drop to make the name safe to show. */
+    fun looksSpoofed(raw: String?): Boolean {
+        val text = raw ?: return false
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            i++
+            if (Character.isHighSurrogate(ch) && i < text.length && Character.isLowSurrogate(text[i])) {
+                i++
+                continue
+            }
+            if (Character.isSurrogate(ch) || isDirectionControl(ch) || isInvisible(ch)) {
+                return true
+            }
+        }
+        return false
     }
 
     /**
