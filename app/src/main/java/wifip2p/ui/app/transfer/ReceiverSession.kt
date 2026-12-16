@@ -7,6 +7,10 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 
 /**
@@ -42,6 +46,41 @@ class ReceiverSession(
     private var meter = SpeedMeter()
     private var lastEmitNanos = 0L
 
+    /**
+     * Fast files: once a file is verified and stored, publishing it (a MediaStore update on many phones) happens here
+     * while the next file is already arriving. One thread, so files are published and acknowledged in order.
+     */
+    private var finisher: ExecutorService? = null
+    private val finishing: MutableSet<String> = // newKeySet() needs Android 7
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    private fun runFinisher(key: String, task: () -> Unit) {
+        val executor = finisher ?: Executors.newSingleThreadExecutor { r ->
+            Thread(r, "wfp2p-finish").also { it.isDaemon = true }
+        }.also { finisher = it }
+        finishing.add(key)
+        executor.execute {
+            try {
+                task()
+            } catch (_: Throwable) {
+                // the link may be gone already; the file itself is stored and the sender will find it next time
+            } finally {
+                finishing.remove(key)
+            }
+        }
+    }
+
+    /** Waits until every file handed to the finisher is published (and acknowledged, if the link still lives). */
+    private fun drainFinisher() {
+        val executor = finisher ?: return
+        val latch = CountDownLatch(1)
+        try {
+            executor.execute { latch.countDown() }
+            latch.await(60, TimeUnit.SECONDS)
+        } catch (_: Exception) {
+        }
+    }
+
     override fun close() {
         closed.set(true)
         try {
@@ -73,6 +112,7 @@ class ReceiverSession(
                     Protocol.TYPE_FILE -> onFile(FileHeader.parse(frame), cancel)
                     Protocol.TYPE_BATCH_END -> {
                         batchActive = false
+                        drainFinisher() // every file of the batch is published before the batch is reported
                         events.onBatchFinished()
                     }
 
@@ -80,6 +120,9 @@ class ReceiverSession(
                 }
             }
         } finally {
+            // a verified file is published even when the link just broke
+            drainFinisher()
+            finisher?.shutdown()
             close()
         }
     }
@@ -171,10 +214,14 @@ class ReceiverSession(
         val key = header.key.ifEmpty { "$name|${header.size}|${header.lastModified}" }
         val prefix = CRC32()
 
+        val fast = header.optimistic
+        if (fast && finishing.contains(key)) {
+            drainFinisher() // the same file is still being published: wait, so it is seen as stored
+        }
         val opened: Opened = try {
             store.open(key, name, header.size, header.mimeType, header.lastModified)
         } catch (e: Exception) {
-            refuse(header, name, "Cannot create file: ${describeError(e)}")
+            refuse(header, name, "Cannot create file: ${describeError(e)}", swallow = fast)
             return
         }
         val incoming: IncomingFile = when (opened) {
@@ -184,6 +231,9 @@ class ReceiverSession(
                 events.onFileStarted(header.index, name, header.size)
                 events.onFileFinished(header.index, name, FileState.DONE, "Already saved on this phone", opened.location)
                 write(FileStart(header.index, header.size, 0L, "", alreadyStored = true).toFrame())
+                if (fast) {
+                    swallowBody(header.size) // the sender is already sending it
+                }
                 return
             }
 
@@ -194,22 +244,51 @@ class ReceiverSession(
             incoming.feedStoredBytes(prefix)
         } catch (_: Exception) {
             incoming.discard()
-            refuse(header, name, "The stored part of this file was damaged - it starts again on the next try")
+            refuse(header, name, "The stored part of this file was damaged - it starts again on the next try", swallow = fast)
             return
         }
-        receiveInto(incoming, header, name, prefix, cancel)
+        receiveInto(incoming, header, name, prefix, cancel, fast)
     }
 
     /** The sender learns the reason before it sends a single byte of this file. */
     @Throws(IOException::class)
-    private fun refuse(header: FileHeader, name: String, reason: String) {
+    private fun refuse(header: FileHeader, name: String, reason: String, swallow: Boolean = false) {
         events.onFileStarted(header.index, name, header.size)
         events.onFileFinished(header.index, name, FileState.FAILED, reason, null)
         write(FileStart(header.index, 0, 0L, reason).toFrame())
+        if (swallow) {
+            swallowBody(header.size)
+        }
+    }
+
+    /** Reads and throws away [bytes] of a body nobody needs (the stream stays in sync). */
+    @Throws(IOException::class)
+    private fun discardBytes(bytes: Long) {
+        socket.soTimeout = tuning.stallTimeoutMs
+        val scratch = ByteArray(minOf(tuning.chunkSize.toLong(), maxOf(bytes, 1L)).toInt())
+        var left = bytes
+        while (left > 0) {
+            val n = input.read(scratch, 0, minOf(scratch.size.toLong(), left).toInt())
+            if (n < 0) {
+                throw EOFException("Connection lost while skipping a file")
+            }
+            left -= n
+        }
+    }
+
+    /** The whole optimistic body and its FILE_END, for a file that is not wanted. */
+    @Throws(IOException::class)
+    private fun swallowBody(size: Long) {
+        discardBytes(size)
+        FileEnd.parse(FrameIO.read(input))
+        socket.soTimeout = tuning.deadAfterMs.toInt()
     }
 
     @Throws(IOException::class)
-    private fun receiveInto(incoming: IncomingFile, header: FileHeader, name: String, prefix: CRC32, cancel: CancelToken) {
+    private fun receiveInto(
+        incoming: IncomingFile, header: FileHeader, name: String, prefix: CRC32, cancel: CancelToken,
+        fast: Boolean = false
+    ) {
         var open = true
         var reported = false
         var inbox: LaneInbox? = null
@@ -240,7 +319,7 @@ class ReceiverSession(
             // open extra ones (no addresses = none, e.g. while a bad lane is being avoided).
             var offer: LaneOffer? = null
             val support = lanes
-            if (support != null && newBytes >= tuning.stripeMinBytes) {
+            if (!fast && support != null && newBytes >= tuning.stripeMinBytes) {
                 val canLanes = support.isUsable() && tuning.maxLanes > 1
                 val endpoints = if (canLanes) {
                     support.local.endpoints(socket, support.server.port).take(LanePlanner.MAX_ENDPOINTS)
@@ -257,6 +336,10 @@ class ReceiverSession(
             batchBytes += offset // stored bytes count as received
 
             socket.soTimeout = tuning.stallTimeoutMs
+            if (fast && offset > 0) {
+                // the sender did not wait for this answer and sends the file from byte 0: skip what is stored already
+                discardBytes(offset)
+            }
             if (offer != null) {
                 val begin = StripeBegin.parse(FrameIO.read(input))
                 if (begin.index != header.index) {
@@ -366,6 +449,35 @@ class ReceiverSession(
                     finish("Cannot save file: ${describeError(storage)}", keepPartial = true)
                     return
                 }
+            }
+            if (fast) {
+                // Verified and stored. Publishing the file is slow on some phones, so it is done in the background while
+                // the next file (already on its way) is read.
+                open = false
+                reported = true
+                val index = header.index
+                val key = header.key.ifEmpty { "$name|${header.size}|${header.lastModified}" }
+                runFinisher(key) {
+                    val published = try {
+                        incoming.stream.flush()
+                        incoming.commit()
+                    } catch (e: Exception) {
+                        val message = "Cannot save file: ${describeError(e)}"
+                        incoming.suspend()
+                        events.onFileFinished(index, name, FileState.FAILED, message, null)
+                        try {
+                            write(FileAck(index, false, message).toFrame())
+                        } catch (_: IOException) {
+                        }
+                        return@runFinisher
+                    }
+                    events.onFileFinished(index, name, FileState.DONE, null, published)
+                    try {
+                        write(FileAck(index, true, "").toFrame())
+                    } catch (_: IOException) {
+                    }
+                }
+                return
             }
             val location = try {
                 incoming.stream.flush()

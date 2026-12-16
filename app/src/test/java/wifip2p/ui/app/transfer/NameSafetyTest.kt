@@ -148,3 +148,90 @@ class NameSafetyTest {
         assertEquals(0, t.size)
     }
 }
+
+/** Text / link sharing helpers. */
+class TextShareTest {
+
+    @Test
+    fun fileNameIsRecognisedAndSafe() {
+        val name = TextShare.fileName(0L)
+        assertTrue(name.startsWith("WifiP2P-Text_") && name.endsWith(".txt"))
+        assertTrue(TextShare.isShared(name))
+        assertEquals(name, FileNames.sanitize(name))
+        assertTrue(TextShare.isShared("Folder/$name"))
+    }
+
+    @Test
+    fun ordinaryFilesAreNotText() {
+        assertFalse(TextShare.isShared("notes.txt"))
+        assertFalse(TextShare.isShared("WifiP2P-Text_.txt"))
+        assertFalse(TextShare.isShared("WifiP2P-Text_1.pdf"))
+        assertFalse(TextShare.isShared(null))
+    }
+
+    @Test
+    fun blankTextIsNotSent() {
+        assertNull(TextShare.encode(null))
+        assertNull(TextShare.encode("   \n\t"))
+        assertNull(TextShare.encode("\u0000\u0000"))
+    }
+
+    @Test
+    fun roundTripKeepsHindiAndEmoji() {
+        val text = "\u0928\u092E\u0938\u094D\u0924\u0947 \uD83D\uDE80 line2\nline3"
+        val bytes = TextShare.encode(text)!!
+        assertEquals(text, TextShare.decode(bytes))
+    }
+
+    @Test
+    fun hugeTextIsCutOnACharacterBoundary() {
+        val text = "\u0928".repeat(TextShare.MAX_BYTES) // 3 bytes each
+        val bytes = TextShare.encode(text)!!
+        assertTrue(bytes.size <= TextShare.MAX_BYTES)
+        val back = TextShare.decode(bytes)
+        assertFalse(back.contains('\uFFFD'))
+        assertTrue(back.all { it == '\u0928' })
+    }
+
+    @Test
+    fun linkDetection() {
+        assertEquals(TextShare.Kind.LINK, TextShare.kindOf("https://example.com/a?b=1"))
+        assertEquals(TextShare.Kind.LINK, TextShare.kindOf("  HTTP://x.org  "))
+        assertEquals(TextShare.Kind.TEXT, TextShare.kindOf("see https://example.com"))
+        assertEquals(TextShare.Kind.TEXT, TextShare.kindOf("https://"))
+        assertEquals(TextShare.Kind.TEXT, TextShare.kindOf("hello"))
+    }
+
+    @Test
+    fun previewTakesTheFirstLine() {
+        assertEquals("hello", TextShare.preview("\n\n  hello  \nworld"))
+        assertEquals("", TextShare.preview("  \n "))
+        val long = TextShare.preview("x".repeat(200), 10)
+        assertEquals(10, long.length)
+        assertTrue(long.endsWith("\u2026"))
+    }
+
+    @Test
+    fun sendSourceServesExactlyTheEncodedBytes() {
+        val source = TextSendSource("hi there", 1_000L)
+        assertEquals(8L, source.size)
+        assertEquals("hi there", String(source.open().readBytes(), Charsets.UTF_8))
+        assertEquals("hi there", source.sentText)
+        assertTrue(source.key.startsWith("text-"))
+        assertTrue(TextShare.isShared(source.name))
+    }
+}
+
+class TextSnippetTest {
+    @Test
+    fun aMessageKeepsFewLinesAndIsCutWithAnEllipsis() {
+        assertEquals("hello\nworld", TextShare.snippet("  hello \n\n world  "))
+        assertEquals("", TextShare.snippet(" \n "))
+        val five = TextShare.snippet("a\nb\nc\nd\ne")
+        assertEquals("a\nb\nc\nd\u2026", five)
+        val long = TextShare.snippet("x".repeat(500), maxChars = 50)
+        assertEquals(50, long.length)
+        assertTrue(long.endsWith("\u2026"))
+        assertEquals("short", TextShare.snippet("short"))
+    }
+}

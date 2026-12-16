@@ -13,6 +13,9 @@ import wifip2p.ui.app.p2p.ConnectBand
 import wifip2p.ui.app.p2p.DeviceCaps
 
 import android.app.Application
+import android.content.ClipData
+import android.content.Context
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.net.wifi.p2p.WifiP2pDevice
@@ -31,11 +34,15 @@ import wifip2p.ui.app.service.TransferService
 import wifip2p.ui.app.storage.FolderWalker
 import wifip2p.ui.app.storage.UriSendSource
 import wifip2p.ui.app.transfer.ChannelDirection
+import wifip2p.ui.app.lan.LanBeacon
 import wifip2p.ui.app.lan.LanCode
 import wifip2p.ui.app.lan.LanKind
 import wifip2p.ui.app.lan.LanNet
 import wifip2p.ui.app.lan.LanNetwork
 import wifip2p.ui.app.lan.LinkQuality
+import wifip2p.ui.app.lan.PhoneBook
+import wifip2p.ui.app.lan.PhoneBooks
+import wifip2p.ui.app.lan.TrustedAuth
 import wifip2p.ui.app.transfer.ConnectCode
 import wifip2p.ui.app.transfer.DuplexLink
 import wifip2p.ui.app.transfer.FileIncomingStore
@@ -46,6 +53,9 @@ import wifip2p.ui.app.transfer.HistoryEntry
 import wifip2p.ui.app.transfer.HistoryLog
 import wifip2p.ui.app.transfer.LaneKind
 import wifip2p.ui.app.transfer.LaneServer
+import wifip2p.ui.app.transfer.LinkSecurity
+import wifip2p.ui.app.transfer.LocationPrivacy
+import wifip2p.ui.app.transfer.SecureLaneDialer
 import wifip2p.ui.app.transfer.LaneSupport
 import wifip2p.ui.app.transfer.StripeReport
 import wifip2p.ui.app.transfer.LinkListener
@@ -54,6 +64,8 @@ import wifip2p.ui.app.transfer.OutgoingEntry
 import wifip2p.ui.app.transfer.OutgoingLedger
 import wifip2p.ui.app.transfer.Protocol
 import wifip2p.ui.app.transfer.SendSource
+import wifip2p.ui.app.transfer.TextSendSource
+import wifip2p.ui.app.transfer.TextShare
 import wifip2p.ui.app.transfer.SessionEvents
 import wifip2p.ui.app.transfer.Tuning
 import wifip2p.ui.app.transfer.describeError
@@ -61,6 +73,8 @@ import wifip2p.ui.app.usb.AndroidLaneDialer
 import wifip2p.ui.app.usb.UsbCable
 import wifip2p.ui.app.usb.UsbLocalEndpoints
 import wifip2p.ui.app.usb.UsbState
+import wifip2p.ui.app.util.DeviceIdentity
+import wifip2p.ui.app.util.Diag
 import wifip2p.ui.app.util.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -198,6 +212,26 @@ class TransferHub(
      */
     private var lanMode = false
     private var lanReady = false
+
+    /** When the batch that is being sent / received started (System.nanoTime), for the average speed in its summary. */
+    @Volatile private var batchStartedOutAt = 0L
+    @Volatile private var batchStartedInAt = 0L
+
+    // ---- remembered phones and "nearby" ----------------------------------------------------------------------
+    private val phones: PhoneBook get() = PhoneBooks.of(app)
+    private var announcer: LanBeacon.Announcer? = null
+    private var beaconListener: LanBeacon.Listener? = null
+    private var multicastLock: android.net.wifi.WifiManager.MulticastLock? = null
+    private val nearbySeen = java.util.concurrent.ConcurrentHashMap<String, Pair<NearbyPhone, Long>>()
+
+    /** The one-time secret of the QR code this link started with (null: found by search, or joined as a remembered phone). */
+    private var linkNonce: String? = null
+
+    /** The certificate pin of the host this guest joined with encryption on (kept with the remembered phone). */
+    private var linkPeerPin: String? = null
+
+    /** This phone listens (host) on the current link, as opposed to dialling it. */
+    private var hostSide = false
     private var lanTarget: LanCode? = null
     private var lanAddresses: List<String> = emptyList()
     private var lanCableOnly = false
@@ -221,6 +255,9 @@ class TransferHub(
 
     // ---- transfer bookkeeping (guarded by lock) --------------------------------------------------
     private var pendingShare: List<Uri> = emptyList()
+
+    /** Text shared from another app before the phones were connected (sent as soon as they are). */
+    private val pendingTexts = ArrayList<String>()
     private val pendingBatches = ArrayDeque<List<Long>>()
     private var batchIdsOut: List<Long> = emptyList()
     private var batchCountOut = 0
@@ -255,6 +292,9 @@ class TransferHub(
             pendingShare = pendingShareCount()
         )
         startService()
+        if (newRole == Role.JOIN) {
+            startNearbyListener()
+        }
         main.removeCallbacks(usbWatch)
         main.post(usbWatch) // the cable hint is useful before any connection exists
         val controller = P2pController(app, p2pListener)
@@ -270,6 +310,7 @@ class TransferHub(
     /** Ends the session: closes the link, leaves/destroys the Wi-Fi group, stops the service. */
     fun end() {
         main.removeCallbacksAndMessages(null)
+        stopNearbyListener()
         stopLink()
         LanNetwork.unbind(app)
         joiner?.leave()
@@ -322,7 +363,20 @@ class TransferHub(
         }
         val nonce = LanCode.newNonce()
         val ips = addresses.map { it.ip }
-        val payload = LanCode(ips, Protocol.PORT, mutableState.value.selfName, nonce).encode()
+        // Encryption is the host's choice; the guest simply follows the code. If this phone cannot make its key, the
+        // link stays plain and the person is told (the QR code then has no pin, so nobody is surprised).
+        var security: LinkSecurity? = null
+        var pin: String? = null
+        if (Settings.secureLan(app)) {
+            val identity = DeviceIdentity.get()
+            if (identity != null) {
+                security = identity.security(null)
+                pin = identity.pin
+            } else {
+                postMessage(app.getString(R.string.msg_secure_unavailable))
+            }
+        }
+        val payload = LanCode(ips, Protocol.PORT, mutableState.value.selfName, nonce, pin).encode()
         if (LanCode.parse(payload) == null) {
             lanReady = false
             errorText = app.getString(R.string.lan_no_network)
@@ -331,11 +385,15 @@ class TransferHub(
         }
         errorText = null
         lanAddresses = ips
-        startLink(host = true, address = null, key = "lan-host", source = LinkSource.LAN, lanNonce = nonce)
+        startLink(host = true, address = null, key = "lan-host", source = LinkSource.LAN, lanNonce = nonce, security = security)
         lanReady = true
+        startBeacon(addresses, secure = pin != null)
         mutableState.update {
             it.copy(
-                qr = QrInfo(payload, ips.joinToString(" / "), Band.AUTO, app.getString(R.string.qr_lan_note)),
+                qr = QrInfo(
+                    payload, ips.joinToString(" / "), Band.AUTO,
+                    app.getString(if (pin != null) R.string.qr_lan_note_secure else R.string.qr_lan_note)
+                ),
                 qrUnavailable = false,
                 hostBusy = null
             )
@@ -505,11 +563,21 @@ class TransferHub(
     }
 
     /** The code of a phone that waits on a network this phone must be on too: connect to the address that lies in it. */
-    private fun joinLan(code: LanCode) {
+    private fun joinLan(code: LanCode, trusted: PhoneBook.Phone? = null) {
         val target = LanNet.chooseTarget(code.addresses, LanNetwork.scan(app))
         if (target == null) {
             postMessage(app.getString(R.string.lan_not_same_network))
             return
+        }
+        // A code with a pin means "encrypted": this phone shows its own certificate and talks only to that host.
+        var security: LinkSecurity? = null
+        if (code.pin != null) {
+            val identity = DeviceIdentity.get()
+            if (identity == null) {
+                postMessage(app.getString(R.string.msg_secure_unavailable_join))
+                return
+            }
+            security = identity.security(code.pin)
         }
         cancelConnectTimeout()
         stopLink()
@@ -525,8 +593,160 @@ class TransferHub(
         // Android may prefer mobile data when this network has no internet: send our traffic through this network
         LanNetwork.bindTo(app, target)
         mutableState.update { it.copy(lan = true) }
-        startLink(host = false, address = target, key = "lan:$target", source = LinkSource.LAN, lanNonce = code.nonce)
+        startLink(
+            host = false, address = target, key = "lan:$target", source = LinkSource.LAN, lanNonce = code.nonce,
+            security = security, trusted = trusted, peerPin = code.pin
+        )
         publish()
+    }
+
+    // ---- nearby: remembered phones on this network ------------------------------------------------------------
+
+    /** Join side: listens for phones that wait for a friend on this network and shows the ones that were paired before. */
+    private fun startNearbyListener() {
+        if (!Settings.rememberPhones(app) || beaconListener != null) {
+            return
+        }
+        try {
+            val wifi = app.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            multicastLock = wifi?.createMulticastLock("WifiP2P:beacon")?.also {
+                it.setReferenceCounted(false)
+                it.acquire()
+            }
+        } catch (_: Exception) {
+            // some phones only receive broadcasts with this lock; the list simply stays empty without it
+        }
+        val listener = LanBeacon.Listener { beacon, from ->
+            val phone = phones.findByShort(beacon.shortId).firstOrNull() ?: return@Listener
+            val entry = NearbyPhone(phone.deviceId, beacon.name.ifBlank { phone.name }, from, beacon.port, beacon.secure)
+            val isNew = nearbySeen.put(phone.deviceId, entry to System.currentTimeMillis())?.first != entry
+            if (isNew) {
+                main.post {
+                    publishNearby()
+                    scheduleAutoJoin()
+                }
+            }
+        }
+        if (listener.start()) {
+            beaconListener = listener
+            main.postDelayed(nearbyPrune, NEARBY_PRUNE_MS)
+        } else {
+            releaseMulticast()
+        }
+    }
+
+    private val nearbyPrune = object : Runnable {
+        override fun run() {
+            if (beaconListener == null) {
+                return
+            }
+            val limit = System.currentTimeMillis() - NEARBY_TTL_MS
+            var removed = false
+            val iterator = nearbySeen.entries.iterator() // removeIf() needs Android 7
+            while (iterator.hasNext()) {
+                if (iterator.next().value.second < limit) {
+                    iterator.remove()
+                    removed = true
+                }
+            }
+            if (removed) {
+                publishNearby()
+            }
+            main.postDelayed(this, NEARBY_PRUNE_MS)
+        }
+    }
+
+    /** With "connect automatically": a single remembered phone that is waiting nearby is joined after a short look around. */
+    private fun scheduleAutoJoin() {
+        if (!Settings.autoJoinNearby(app)) {
+            return
+        }
+        main.removeCallbacks(autoJoin)
+        main.postDelayed(autoJoin, AUTO_JOIN_DELAY_MS)
+    }
+
+    private val autoJoin = Runnable {
+        val s = mutableState.value
+        if (s.role == Role.JOIN && s.phase == Phase.READY && s.nearby.size == 1) {
+            Diag.log("NEARBY", "auto-join ${s.nearby[0].name}")
+            joinNearby(s.nearby[0].deviceId)
+        }
+    }
+
+    private fun publishNearby() {
+        val list = nearbySeen.values.map { it.first }.sortedBy { it.name.lowercase() }
+        mutableState.update { if (it.nearby == list) it else it.copy(nearby = list) }
+    }
+
+    private fun stopNearbyListener() {
+        beaconListener?.close()
+        beaconListener = null
+        nearbySeen.clear()
+        main.removeCallbacks(nearbyPrune)
+        releaseMulticast()
+        mutableState.update { if (it.nearby.isEmpty()) it else it.copy(nearby = emptyList()) }
+    }
+
+    private fun releaseMulticast() {
+        try {
+            multicastLock?.takeIf { it.isHeld }?.release()
+        } catch (_: Exception) {
+        }
+        multicastLock = null
+    }
+
+    /** One tap on a nearby phone: joins it with the proof of the earlier pairing instead of a QR code. */
+    fun joinNearby(deviceId: String) {
+        if (mutableState.value.role != Role.JOIN) {
+            return
+        }
+        val nearby = nearbySeen[deviceId]?.first ?: return
+        val phone = phones.get(deviceId) ?: return
+        if (nearby.secure && phone.pin == null) {
+            // that host wants an encrypted link and this phone never saw its certificate: only the QR code carries it
+            postMessage(app.getString(R.string.msg_nearby_needs_qr))
+            return
+        }
+        val code = LanCode(listOf(nearby.address), nearby.port, nearby.name, nonce = "", pin = if (nearby.secure) phone.pin else null)
+        joinLan(code, trusted = phone)
+    }
+
+    /** Host side: tells the network "a phone is waiting here" - remembered phones list it, nobody else learns anything. */
+    private fun startBeacon(addresses: List<wifip2p.ui.app.lan.LanAddress>, secure: Boolean) {
+        stopBeacon()
+        if (!Settings.rememberPhones(app)) {
+            return
+        }
+        val targets = (addresses.mapNotNull { LanBeacon.broadcastOf(it.ip, it.prefix) } + "255.255.255.255").distinct()
+        val beacon = LanBeacon.Beacon(
+            TrustedAuth.shortId(Settings.deviceId(app)), mutableState.value.selfName.ifBlank { Build.MODEL ?: "Android" },
+            Protocol.PORT, secure
+        )
+        announcer = LanBeacon.Announcer(beacon, { targets }).start()
+    }
+
+    private fun stopBeacon() {
+        announcer?.close()
+        announcer = null
+    }
+
+    /** Called once a phone is connected: a QR pairing is remembered, a repeat visit only refreshes the name. */
+    private fun rememberPeer(peerId: String, name: String, presentedToken: String?) {
+        if (peerId.isBlank() || !Settings.rememberPhones(app)) {
+            return
+        }
+        val nonce = linkNonce
+        val pin = linkPeerPin
+        val myId = Settings.deviceId(app)
+        worker.execute {
+            // paired only when this link really was made with the QR code's secret (the host sees what the guest sent)
+            val paired = nonce != null && nonce.isNotEmpty() && (presentedToken == null || presentedToken == nonce)
+            if (paired) {
+                phones.remember(peerId, name, TrustedAuth.pairSecret(nonce!!, myId, peerId), pin)
+            } else {
+                phones.touch(peerId, name)
+            }
+        }
     }
 
     private val joinerListener = object : WifiJoiner.Listener {
@@ -702,11 +922,40 @@ class TransferHub(
         val connected = link != null && sendReady && sessionPeerKey.isNotEmpty()
         val ownerKey = if (connected) sessionPeerKey else ""
         val ownerName = if (connected) sessionPeer.orEmpty() else ""
-        for (item in unique) {
+        // Each file costs a few calls to the content provider (name, size, a fingerprint of its two ends). One after the
+        // other they kept a folder of a thousand photos waiting for seconds before the first byte; four at a time, in the
+        // same order, they do not.
+        val stripLocation = Settings.stripLocation(app)
+        val prepared: List<java.util.concurrent.Future<SendSource>>? = if (unique.size >= PARALLEL_PREPARE_FROM) {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(PREPARE_THREADS)
+            try {
+                unique.map { item ->
+                    pool.submit<SendSource> {
+                        UriSendSource.takePersistable(app, item.uri)
+                        UriSendSource.create(app, item.uri, null, item.name)
+                    }
+                }
+            } finally {
+                pool.shutdown() // the tasks already submitted still run
+            }
+        } else {
+            null
+        }
+        for ((position, item) in unique.withIndex()) {
             val uri = item.uri
             try {
-                UriSendSource.takePersistable(app, uri)
-                val source = UriSendSource.create(app, uri, null, item.name)
+                val raw = if (prepared != null) {
+                    try {
+                        prepared[position].get()
+                    } catch (e: java.util.concurrent.ExecutionException) {
+                        throw e.cause ?: e
+                    }
+                } else {
+                    UriSendSource.takePersistable(app, uri)
+                    UriSendSource.create(app, uri, null, item.name)
+                }
+                // "do not send where it was taken": a JPEG goes with its GPS bytes zeroed, same size, nothing copied
+                val source = LocationPrivacy.wrap(raw, stripLocation)
                 val id = itemIds.getAndIncrement()
                 synchronized(lock) {
                     refsById[id] = OutgoingRef(uri, source, ownerKey, ownerName)
@@ -759,6 +1008,123 @@ class TransferHub(
             ids.forEach { id ->
                 updateItem(id) { it.copy(state = FileState.QUEUED, message = app.getString(R.string.msg_waiting_connection)) }
             }
+        }
+    }
+
+    /**
+     * Sends [text] (a note, a link, a copied paragraph) to the connected phone as a tiny file: no question is asked on
+     * either side, and the other phone can put it on its clipboard by itself. Only while connected - text has no
+     * "waiting" list, an old note arriving later would only confuse.
+     */
+    fun sendText(text: String) {
+        if (mutableState.value.role == Role.NONE || TextShare.encode(text) == null) {
+            return
+        }
+        worker.execute { queueTextNow(text) }
+    }
+
+    private fun queueTextNow(text: String) {
+        val runner = link
+        if (runner == null || !sendReady || sessionPeerKey.isEmpty()) {
+            postMessage(app.getString(R.string.msg_text_needs_connection))
+            return
+        }
+        val source = TextSendSource(text, System.currentTimeMillis())
+        val id = itemIds.getAndIncrement()
+        synchronized(lock) {
+            refsById[id] = OutgoingRef(TEXT_URI, source, sessionPeerKey, sessionPeer.orEmpty())
+            itemIdByKey[source.key] = id
+            inFlightKeys.add(source.key)
+            pendingBatches.addLast(listOf(id))
+        }
+        addItems(
+            listOf(
+                TransferItem(
+                    id, source.name, source.size, Direction.OUT, FileState.QUEUED,
+                    preview = TextShare.snippet(source.sentText)
+                )
+            )
+        )
+        if (!runner.send(listOf<SendSource>(source))) {
+            synchronized(lock) {
+                pendingBatches.remove(listOf(id))
+                inFlightKeys.remove(source.key)
+            }
+            updateItem(id) { it.copy(state = FileState.FAILED, message = app.getString(R.string.msg_text_needs_connection)) }
+        }
+    }
+
+    /** Settings: forget every remembered phone (they need a QR code again). */
+    fun forgetPhones() {
+        worker.execute { phones.forgetAll() }
+        nearbySeen.clear()
+        main.post { publishNearby() }
+    }
+
+    /** Puts a received text back on the clipboard (tap on its row). */
+    fun copyReceivedText(location: String) {
+        worker.execute {
+            val text = readSmall(location)?.let { TextShare.decode(it) }
+            if (text.isNullOrBlank()) {
+                return@execute
+            }
+            main.post { copyToClipboard(text) }
+            postMessage(
+                app.getString(
+                    if (TextShare.kindOf(text) == TextShare.Kind.LINK) R.string.msg_link_copied else R.string.msg_text_copied
+                )
+            )
+        }
+    }
+
+    private fun copyToClipboard(text: String) {
+        try {
+            app.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("WifiP2P", text))
+        } catch (_: Exception) {
+            // a clipboard that refuses (some vendor builds) is not worth an error: the file is saved anyway
+        }
+    }
+
+    /** At most [TextShare.MAX_BYTES] of a stored file; null when it cannot be read. */
+    private fun readSmall(location: String): ByteArray? {
+        return try {
+            val uri = Uri.parse(location)
+            val stream = when (uri.scheme) {
+                null -> java.io.FileInputStream(java.io.File(location))
+                "file" -> java.io.FileInputStream(java.io.File(uri.path ?: return null))
+                else -> app.contentResolver.openInputStream(uri) ?: return null
+            }
+            stream.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8 * 1024)
+                while (out.size() < TextShare.MAX_BYTES) {
+                    val n = input.read(buffer, 0, minOf(buffer.size, TextShare.MAX_BYTES - out.size()))
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                }
+                out.toByteArray()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** A text that was just received: show its first line in the list and, when the user wants, copy it. */
+    private fun handleReceivedText(id: Long, location: String) {
+        val text = readSmall(location)?.let { TextShare.decode(it) }
+        if (text.isNullOrBlank()) {
+            return
+        }
+        updateItem(id) { it.copy(preview = TextShare.snippet(text)) }
+        if (Settings.autoCopyText(app)) {
+            main.post { copyToClipboard(text) }
+            postMessage(
+                app.getString(
+                    if (TextShare.kindOf(text) == TextShare.Kind.LINK) R.string.msg_link_copied else R.string.msg_text_copied
+                )
+            )
+        } else {
+            postMessage(app.getString(R.string.msg_text_received))
         }
     }
 
@@ -848,7 +1214,27 @@ class TransferHub(
 
     private fun pendingShareCount(): Int = synchronized(lock) { pendingShare.size }
 
+    /** A text or link from the Share sheet: waits for the connection (at most a few), then goes like "Send text". */
+    fun addPendingText(text: String) {
+        if (TextShare.encode(text) == null) {
+            return
+        }
+        synchronized(lock) {
+            if (pendingTexts.size >= MAX_PENDING_TEXTS) pendingTexts.removeAt(0)
+            pendingTexts.add(text)
+        }
+        if (sendReady) {
+            flushPendingShare()
+        }
+    }
+
     private fun flushPendingShare() {
+        val texts = synchronized(lock) {
+            val copy = ArrayList(pendingTexts)
+            pendingTexts.clear()
+            copy
+        }
+        texts.forEach { sendText(it) }
         val files = synchronized(lock) {
             val copy = pendingShare
             pendingShare = emptyList()
@@ -962,16 +1348,17 @@ class TransferHub(
         val peer = sessionPeer ?: ""
         worker.execute {
             val key = ref.source.key
+            val isText = ref.uri == TEXT_URI
             synchronized(lock) { inFlightKeys.remove(key) }
             when (state) {
                 FileState.DONE -> {
                     ledger.remove(key)
-                    UriSendSource.releasePersistable(app, ref.uri)
+                    if (!isText) UriSendSource.releasePersistable(app, ref.uri)
                     synchronized(lock) { waitingResume.remove(key) }
                 }
 
                 FileState.QUEUED, FileState.ACTIVE -> Unit
-                else -> ledger.put(
+                else -> if (!isText) ledger.put(
                     OutgoingEntry(
                         key = key,
                         uri = ref.uri.toString(),
@@ -989,7 +1376,7 @@ class TransferHub(
             history.add(
                 HistoryEntry(
                     time = System.currentTimeMillis(), outgoing = true, peer = peer, name = name,
-                    size = ref.source.size, state = state, location = location ?: ref.uri.toString(),
+                    size = ref.source.size, state = state, location = location ?: if (isText) "" else ref.uri.toString(),
                     reason = message.orEmpty()
                 )
             )
@@ -1285,25 +1672,41 @@ class TransferHub(
         )
     }
 
-    private fun startLink(host: Boolean, address: String?, key: String, source: LinkSource, lanNonce: String? = null) {
+    private fun startLink(
+        host: Boolean, address: String?, key: String, source: LinkSource, lanNonce: String? = null,
+        security: LinkSecurity? = null, trusted: PhoneBook.Phone? = null, peerPin: String? = null
+    ) {
         if (link != null && key == linkKey) {
             return
         }
         stopLink()
+        linkPeerPin = peerPin
         val name = mutableState.value.selfName.ifBlank { Build.MODEL ?: "Android" }
         // Turbo: big files over several connections, and over a USB cable when it is a network. A phone with turbo
         // off tells the other one so in its HELLO, and both stay on one connection.
         val turbo = Settings.turbo(app)
         val linkTuning = if (turbo) tuning else tuning.copy(maxLanes = 1)
         val lanes = if (turbo) {
-            LaneSupport(LaneServer(linkTuning), AndroidLaneDialer(app), UsbLocalEndpoints()).also { support ->
+            val dialer = AndroidLaneDialer(app)
+            LaneSupport(
+                LaneServer(linkTuning, security),
+                if (security != null) SecureLaneDialer(dialer, security) else dialer,
+                UsbLocalEndpoints()
+            ).also { support ->
                 support.onStripe = { info -> mutableState.update { it.copy(lanes = info, laneReport = if (info != null) null else it.laneReport) } }
-                support.onReport = { report -> mutableState.update { it.copy(laneReport = formatReport(report)) } }
+                support.onReport = { report ->
+                    val text = formatReport(report)
+                    Diag.log("LANES", text)
+                    mutableState.update { it.copy(laneReport = text) }
+                }
             }
         } else {
             null
         }
         val runner = DuplexLink(name, linkTuning, incoming, outEvents, inEvents, linkListener, Settings.deviceId(app), lanes)
+        runner.security = security
+        Diag.log("LINK", "start host=$host source=$source secure=${security != null} trusted=${trusted != null} turbo=${lanes != null}")
+        mutableState.update { it.copy(secure = security != null) }
         link = runner
         linkKey = key
         linkSource = source
@@ -1314,9 +1717,24 @@ class TransferHub(
             // a guest without it is refused (strict). In a Wi-Fi Direct group the invitation already vouched for the guest.
             runner.accessToken = lanNonce ?: (bandPlanner.phase as? HostPhase.Ready)?.nonce
             runner.strictToken = lanNonce != null
+            hostSide = true
+            linkNonce = runner.accessToken?.takeIf { it.isNotEmpty() }
+            if (Settings.rememberPhones(app)) {
+                // a remembered phone may come without the QR code, with a proof made from the secret of its first visit
+                runner.trustedCheck = { token -> TrustedAuth.verify(token, phones, System.currentTimeMillis()) != null }
+            }
             runner.startHost(Protocol.PORT)
         } else {
-            runner.guestToken = lanNonce ?: if (source == LinkSource.QR) qrTarget?.nonce.orEmpty() else ""
+            hostSide = false
+            if (trusted != null) {
+                val secret = trusted.secret
+                val myId = Settings.deviceId(app)
+                runner.guestTokenSource = { TrustedAuth.token(secret, myId, System.currentTimeMillis()) }
+                linkNonce = null
+            } else {
+                runner.guestToken = lanNonce ?: if (source == LinkSource.QR) qrTarget?.nonce.orEmpty() else ""
+                linkNonce = runner.guestToken.takeIf { it.isNotEmpty() }
+            }
             runner.startGuest(address, Protocol.PORT)
         }
     }
@@ -1374,6 +1792,7 @@ class TransferHub(
             } else {
                 app.getString(R.string.linktest_result, String.format(java.util.Locale.US, "%.1f", result.megabytesPerSecond))
             }
+            Diag.log("LINKTEST", text)
             mutableState.update { it.copy(linkTest = text) }
         }
         if (!started) {
@@ -1393,9 +1812,10 @@ class TransferHub(
     )
 
     private fun stopLink() {
+        stopBeacon()
         mutableState.update {
-            if (it.lanes == null && it.usb == UsbState.NONE && it.laneReport == null && it.link == null && it.linkTest == null) it
-            else it.copy(lanes = null, usb = UsbState.NONE, laneReport = null, link = null, linkTest = null)
+            if (it.lanes == null && it.usb == UsbState.NONE && it.laneReport == null && it.link == null && it.linkTest == null && !it.secure) it
+            else it.copy(lanes = null, usb = UsbState.NONE, laneReport = null, link = null, linkTest = null, secure = false)
         }
         link?.stop()
         link = null
@@ -1418,9 +1838,12 @@ class TransferHub(
 
         override fun onInternalError(error: Throwable) {
             android.util.Log.e("WifiP2P", "Recovered from an internal error, the connection was kept", error)
+            Diag.crash("link", error)
         }
 
         override fun onChannel(direction: ChannelDirection, ready: Boolean, peerName: String?, peerId: String, detail: String?) {
+            Diag.log("LINK", "$direction ${if (ready) "ready" else "closed"} peer=${peerName.orEmpty()} ${detail.orEmpty()}" +
+                " secure=${mutableState.value.secure} lan=$lanMode")
             if (direction == ChannelDirection.SEND) {
                 sendReady = ready
             } else {
@@ -1436,6 +1859,8 @@ class TransferHub(
                     val peer = peerName?.takeIf { it.isNotBlank() } ?: app.getString(R.string.unknown_device)
                     sessionPeer = peer
                     sessionPeerKey = Outbox.peerKey(peerId, peer)
+                    // on the host the link says which token the guest used; on the guest side it is the one it sent
+                    rememberPeer(peerId, peer, link?.takeIf { hostSide }?.lastAcceptedToken)
                     errorText = null
                     joiningQr = false
                     connectingTo = null
@@ -1473,10 +1898,12 @@ class TransferHub(
         }
 
         override fun onHostUnreachable() {
+            Diag.log("LINK", "host unreachable lan=$lanMode")
             postMessage(app.getString(if (lanMode) R.string.lan_unreachable else R.string.msg_unreachable))
         }
 
         override fun onFailed(detail: String) {
+            Diag.log("FAIL", detail)
             sessionPeer = null
             sessionPeerKey = ""
             sendReady = false
@@ -1492,6 +1919,7 @@ class TransferHub(
     private val outEvents = object : SessionEvents {
 
         override fun onBatchStarted(fileCount: Int, totalBytes: Long) {
+            batchStartedOutAt = System.nanoTime()
             synchronized(lock) {
                 batchCountOut = fileCount
                 batchIdsOut = pendingBatches.removeFirstOrNull() ?: emptyList()
@@ -1525,7 +1953,15 @@ class TransferHub(
             if (interrupted > 0) {
                 postMessage(app.getString(R.string.msg_interrupted_continues, interrupted))
             } else if (batchItems.isNotEmpty() && !cancelOutRequested) {
-                postMessage(app.getString(R.string.msg_sent_summary, done, batchItems.size))
+                val bytes = batchItems.filter { it.state == FileState.DONE }.sumOf { it.size }
+                val seconds = (System.nanoTime() - batchStartedOutAt) / 1e9
+                if (seconds >= SUMMARY_MIN_SECONDS && bytes >= SUMMARY_MIN_BYTES) {
+                    val speed = Formatters.speed((bytes / seconds).toLong())
+                    Diag.log("BATCH", "sent $done/${batchItems.size} files, $bytes bytes in ${"%.1f".format(seconds)} s = $speed")
+                    postMessage(app.getString(R.string.msg_sent_summary_speed, done, batchItems.size, Formatters.size(bytes), speed))
+                } else {
+                    postMessage(app.getString(R.string.msg_sent_summary, done, batchItems.size))
+                }
             }
         }
     }
@@ -1535,6 +1971,7 @@ class TransferHub(
     private val inEvents = object : SessionEvents {
 
         override fun onBatchStarted(fileCount: Int, totalBytes: Long) {
+            batchStartedInAt = System.nanoTime()
             synchronized(lock) {
                 batchCountIn = fileCount
                 receivedIds.clear()
@@ -1557,6 +1994,9 @@ class TransferHub(
         override fun onFileFinished(index: Int, name: String, state: FileState, message: String?, location: String?) {
             val id = idIn(index) ?: return
             updateItem(id) { it.copy(state = state, message = message, location = location) }
+            if (state == FileState.DONE && location != null && TextShare.isShared(name)) {
+                worker.execute { handleReceivedText(id, location) }
+            }
             val peer = sessionPeer ?: ""
             val size = mutableState.value.items.firstOrNull { it.id == id }?.size ?: 0L
             worker.execute {
@@ -1578,7 +2018,15 @@ class TransferHub(
             if (interrupted > 0) {
                 postMessage(app.getString(R.string.msg_interrupted_partial, interrupted))
             } else if (batchItems.isNotEmpty() && !cancelInRequested) {
-                postMessage(app.getString(R.string.msg_received_summary, done, batchItems.size))
+                val bytes = batchItems.filter { it.state == FileState.DONE }.sumOf { it.size }
+                val seconds = (System.nanoTime() - batchStartedInAt) / 1e9
+                if (seconds >= SUMMARY_MIN_SECONDS && bytes >= SUMMARY_MIN_BYTES) {
+                    val speed = Formatters.speed((bytes / seconds).toLong())
+                    Diag.log("BATCH", "received $done/${batchItems.size} files, $bytes bytes in ${"%.1f".format(seconds)} s = $speed")
+                    postMessage(app.getString(R.string.msg_received_summary_speed, done, Formatters.size(bytes), speed))
+                } else {
+                    postMessage(app.getString(R.string.msg_received_summary, done, batchItems.size))
+                }
             }
         }
     }
@@ -1702,6 +2150,7 @@ class TransferHub(
     }
 
     private fun postMessage(text: String) {
+        Diag.log("MSG", text)
         mutableState.update { it.copy(message = UiMessage(messageIds.getAndIncrement(), text)) }
     }
 
@@ -1782,6 +2231,20 @@ class TransferHub(
     }
 
     private companion object {
+        /** Marks an outgoing text: it has no real file behind it, so it is never kept for a later resume. */
+        val TEXT_URI: Uri = Uri.parse("wifip2p-text://local")
+
+        /** From this many picked files on, their details are read in [PREPARE_THREADS] parallel tasks. */
+        const val MAX_PENDING_TEXTS = 5
+        const val AUTO_JOIN_DELAY_MS = 1_500L
+
+        /** A summary shows the average speed only for a batch that lasted this long and was this big (else it is noise). */
+        const val SUMMARY_MIN_SECONDS = 1.5
+        const val SUMMARY_MIN_BYTES = 2L * 1024 * 1024
+        const val NEARBY_TTL_MS = 6_000L
+        const val NEARBY_PRUNE_MS = 2_000L
+        const val PARALLEL_PREPARE_FROM = 8
+        const val PREPARE_THREADS = 4
         const val MAX_ITEMS = 5_000
         const val MAX_GROUP_ATTEMPTS = 4
         const val MAX_REJOIN_ATTEMPTS = 8

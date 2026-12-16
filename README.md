@@ -1,9 +1,109 @@
-# WifiP2P 1.6.0
+# WifiP2P 1.10.0
 
 Fast file transfer between two Android phones over **Wi-Fi Direct** - no internet, no router, no mobile data.
 Any file type, any number of files, any size. English and Hindi UI, light and dark theme.
 
 Original idea: [Android file transfer without network](https://juejin.cn/post/6844903565186596872)
+
+## What is new in 1.10.0 - your own save folder, photos without their place, diagnostics, auto-join
+
+The file engine is untouched (speed as in 1.8.0). New, all in Settings:
+
+* **Save folder** (`SafMedium`): receive into any folder the Android folder picker can reach (an SD card, another storage
+  app). The bytes go straight into the partial file by file descriptor and the file is only renamed when it is complete,
+  so there is no copy at the end. The folder is tried (a file is made and removed) before it is accepted; "Use default"
+  goes back to Downloads/WifiP2P. Items remember which place they were made in, so changing the folder never strands a
+  half-received file.
+* **Photos without their location** (`LocationPrivacy`, off by default): the GPS bytes of a JPEG are overwritten with the
+  same number of zero bytes while it is sent (and an XMP block that names a position is hidden from readers). The size does
+  not change, so nothing is copied or buffered, the photo goes at full speed and resume still works. Date, orientation
+  and camera stay. Photos only: a HEIC, a video, or the video inside a Motion Photo is not changed.
+* **Diagnostics** (`DiagLog`): a small log of connection events, errors, lane reports, link tests, the average speed of
+  each batch and any crash, on the phone only. "Share diagnostics" sends the newest part with the phone model and the
+  settings, no files and no photos. This is how a slow transfer on a real phone can be understood.
+* **Average speed in the summary** of a finished batch ("Sent 120 of 120 - 340 MB - 38 MB/s on average"), only for
+  batches that lasted at least 1.5 s and moved at least 2 MB.
+* **Messages look like a chat**: a text row shows up to four lines of the message.
+* **Auto-join** (off by default): when exactly one remembered phone is waiting on the network, join it without a tap.
+* Tests: `LocationPrivacyTest` (little and big endian EXIF, XMP, damaged and non-JPEG files, reading in pieces, resume),
+  `LocationPrivacyLinkTest` (the photo through the real link, fast way and careful way), `DiagLogTest`, snippets.
+
+## What is new in 1.9.0 - remembered phones, a card for what just arrived, instant "send clipboard"
+
+Nothing in the file engine changed (1.8.0 speed is untouched); these are the layers around it.
+
+* **Remembered phones + "nearby"** (Settings: on by default, can be forgotten): a phone you connected to with a QR code is
+  remembered. Later, a phone that waits for a friend on the same network (hotspot / same Wi-Fi) sends a small UDP "I am
+  here" packet (`LanBeacon`: its name, a short id, the port - nothing secret). On the other phone the remembered ones
+  appear in the join list as "Nearby on this network" and one tap connects - no QR code. The remembered phone proves
+  itself with a token made from a secret both phones derived from the QR code of their first visit (`TrustedAuth`, HMAC,
+  valid about a minute, fresh for every attempt), checked on the host next to the QR token. If the host runs with
+  encryption on, the pin of its certificate is kept from the first visit and the link is encrypted as before.
+  **What it is worth:** the secret is as private as the first connection - a Wi-Fi Direct group or an encrypted link is
+  private; a plain same-network link can be recorded by somebody on that network. Switch encryption on when the network
+  is not yours.
+* **"Just received" card**: when a file arrives, a card with its picture shows for a few seconds - the picture assembles
+  itself from big blocks to sharp (`PixelRevealView`), the phone gives a short tap (`Haptics`, no permission), and a folder
+  arriving fast is one card that counts the rest ("and 12 more"). Tap it to open the file.
+* **Send clipboard, instantly**: a Quick Settings tile (lit while connected), a long-press shortcut on the app icon, and
+  text / links shared from other apps through the Share sheet (they wait for the connection and go as soon as it is
+  there). Android only lets an app read the clipboard while it has the focus, so the tile opens an invisible activity
+  (`ClipboardSendActivity`) for an instant.
+* Tests: `TrustedPhonesTest` (the secret, the proof, clock tolerance, the book on disk, UDP beacon on real sockets),
+  `TrustedLinkTest` (a remembered phone joins a strict host without the QR token; strangers and wrong secrets are refused).
+* Android 6 safe: two Java 8 library calls that need Android 7 were replaced.
+
+## What is new in 1.8.0 - speed for folders of photos and many files
+
+Big files were already limited only by the radio (one pipeline, per-chunk CRC, up to 8 lanes). What was slow is what
+happens **per file**: a question and an answer before the bytes, another round trip after them, and bookkeeping on the
+phone. On a Wi-Fi with a 4 ms round trip, 1000 photos of 200 KB moved at **20 MB/s** while the same link carries a big
+file at 40-60 MB/s. Measured on one machine with a latency proxy (`SpeedBenchmark`, `DelayProxy`):
+
+| 4 ms round trip | 1.7.0 | 1.8.0 |
+|---|---|---|
+| 1000 x 200 KB | 20 MB/s (9.8 ms per file) | **150 MB/s** (1.3 ms per file) |
+| 300 x 2 MB | 152 MB/s | **398 MB/s** |
+| 40 x 20 KB at 20 ms | 1.69 s | **0.06 s** |
+
+(The absolute numbers are this machine's, not a phone's; the ratio is the point: a file no longer waits for the network.)
+
+* **Fast files** (`Protocol.CAP_FAST_FILES`, files up to 8 MB that would not use lanes): the sender announces a file and
+  sends it at once, and does not wait for START or ACK before the next one (at most 64 unconfirmed; the answers are
+  settled as they arrive). The receiver still answers START (it may already have the file, refuse it, or hold a part of
+  it - it swallows or skips the bytes it does not need) and ACK, and publishes the finished file in the background while
+  the next one is already arriving. Used only when BOTH phones say so in HELLO; otherwise nothing changes. A cut link
+  marks the unconfirmed files "interrupted" (never a false "done") and they go through on the next link.
+* **Bookkeeping that grew with the batch**: the "already saved" registry is appended to (it rewrote up to 5000 entries
+  for every file), the history is appended to (it re-read 500 entries for every file) and the outgoing ledger writes
+  removals in one go (it rewrote itself for every finished file). All three were quadratic work for a folder.
+* **Picking files**: the details of the picked files (name, size, fingerprint) are read four at a time, in order, instead
+  of one after the other, so the first byte leaves sooner.
+* **Priority** of the threads that move the bytes is raised (`ThreadTuning`), so Android does not leave them on a little
+  core while the screen is dim.
+* Unchanged: how big files move (pipeline, lanes, resume, per-chunk CRC; `ChunkPipe` and `Stripe` got one line each for the
+  thread priority) and `key.jks`.
+* Tests: `FastFilesTest` (both directions, windows, mixed batches, already-saved files, refused batches, resume prefix,
+  a flipped bit, unreadable and short sources, a broken store, a cut link, an old receiver and an old sender, and the
+  speed with a round trip), `CompletedLogTest`, `BookkeepingCostTest`. `SpeedBenchmark` is a manual benchmark
+  (it does not end in "Test" so the normal run skips it).
+
+## What is new in 1.7.0 - send text, and optional encryption for hotspot / same-Wi-Fi
+
+The file engine and the default behaviour are unchanged: Wi-Fi Direct, USB and plain same-network links work exactly as
+in 1.6.0 (same speed, no questions asked). Both new features are additions.
+
+* **Send text / link / clipboard**: a new button next to "Send files". Type or paste, press Send. The text travels as a
+  tiny file through the normal engine; the other phone puts it on its clipboard by itself (switch off in Settings) and
+  shows its first line in the list - tap the row to copy it again. No question on either side. Only while connected.
+* **Encrypted same-network mode** (Settings, off by default): TLS 1.3 (1.2 on older phones) on every connection of a
+  hotspot / same-Wi-Fi / cable link, including the extra lanes of big files. The host's QR code carries a pin of its
+  certificate, so a stranger on the network cannot stand in the middle; the guest is already proven by the code's secret
+  token. Nobody is asked anything. A Wi-Fi Direct group is already encrypted (WPA2), so it is never wrapped again.
+  The key lives in the Android Keystore. A 🔒 line shows on the session screen. Both phones need 1.7.0; a phone that
+  scans an encrypted code but cannot make a key says so instead of connecting in the clear.
+* Tests: SecureLinkTest (encrypted two-way transfer, striped lanes in both directions, "the wire really is encrypted",
+  a wrong certificate is refused, a stranger cannot poison the learned certificate), TextShareTest, LanCodePinTest.
 
 ## What is new in 1.6.0 - a card that shows the speed, and safer names
 

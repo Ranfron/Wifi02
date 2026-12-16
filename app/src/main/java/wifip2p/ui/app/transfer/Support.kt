@@ -46,7 +46,15 @@ data class Tuning(
     /** How many chunks the receiver may hold out of order, per file. */
     val stripeWindowChunks: Int = 16,
     /** After a lane broke, striping stays off for this long, so a bad lane cannot make every retry fail. */
-    val laneCoolDownMs: Long = 120_000
+    val laneCoolDownMs: Long = 120_000,
+    /**
+     * A file up to this size is sent without waiting for the receiver's answers ([Protocol.CAP_FAST_FILES]); bigger
+     * files keep the careful way (resume, lanes). 0 switches the fast way off. Files above [stripeMinBytes] never
+     * stripe anyway when this is not larger than it.
+     */
+    val fastFileMaxBytes: Long = 8L * 1024 * 1024,
+    /** Most fast files sent but not yet confirmed. It bounds what a broken link makes the sender repeat. */
+    val fastWindowFiles: Int = 64
 )
 
 class CancelledException(message: String = "Cancelled") : IOException(message)

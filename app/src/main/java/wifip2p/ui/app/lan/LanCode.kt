@@ -1,6 +1,7 @@
 package wifip2p.ui.app.lan
 
 import wifip2p.ui.app.band.Nonces
+import wifip2p.ui.app.transfer.LinkSecurity
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.SecureRandom
@@ -10,7 +11,10 @@ import java.security.SecureRandom
  * router, or a USB cable (tethering). There is no Wi-Fi Direct group to join, so the code carries only where to
  * connect and the secret that allows it:
  *
- *     wifip2p://l?v=1&a=<ip>[,<ip>[,<ip>]]&o=<port>&n=<phone name>&x=<token>
+ *     wifip2p://l?v=1&a=<ip>[,<ip>[,<ip>]]&o=<port>&n=<phone name>&x=<token>[&f=<certificate pin>]
+ *
+ * The optional [pin] (32 hex characters) switches on encryption: the connections are TLS and the scanning phone only
+ * talks to a host whose certificate starts with it. A code without it is a plain (unencrypted) link, as before.
  *
  * [addresses] are all the addresses the host can be reached at (hotspot, Wi-Fi, cable), best first; the scanning phone
  * uses the one that lies in a network it is on as well.
@@ -23,7 +27,8 @@ data class LanCode(
     val addresses: List<String>,
     val port: Int,
     val deviceName: String,
-    val nonce: String
+    val nonce: String,
+    val pin: String? = null
 ) {
 
     fun encode(): String =
@@ -31,7 +36,8 @@ data class LanCode(
                 "&a=" + addresses.joinToString(",") +
                 "&o=" + port +
                 "&n=" + URLEncoder.encode(asciiName(deviceName), "UTF-8") +
-                "&x=" + nonce
+                "&x=" + nonce +
+                (if (pin != null) "&f=$pin" else "")
 
     companion object {
         const val PREFIX = "wifip2p://l?"
@@ -48,7 +54,7 @@ data class LanCode(
         /** Returns null for anything that is not a valid code of this kind (never throws). */
         fun parse(text: String?): LanCode? {
             val raw = text?.trim() ?: return null
-            if (!raw.startsWith(PREFIX) || raw.length > 200) {
+            if (!raw.startsWith(PREFIX) || raw.length > 260) {
                 return null
             }
             val values = HashMap<String, String>()
@@ -84,7 +90,11 @@ data class LanCode(
             if (nonce.length < 12 || !Nonces.isValid(nonce)) {
                 return null // a code without a strong token would open the phone to everybody on the network
             }
-            return LanCode(addresses, port, asciiName(values["n"] ?: ""), nonce)
+            val pin = values["f"]
+            if (pin != null && !LinkSecurity.isValidPin(pin)) {
+                return null // an encrypted code with a broken pin must not silently fall back to a plain link
+            }
+            return LanCode(addresses, port, asciiName(values["n"] ?: ""), nonce, pin)
         }
 
         private fun asciiName(name: String): String =

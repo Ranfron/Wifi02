@@ -27,7 +27,9 @@ class DuplexLinkTest {
         heartbeatIntervalMs = 200,
         deadAfterMs = 1_500,
         reconnectMinMs = 100,
-        reconnectMaxMs = 500
+        reconnectMaxMs = 500,
+        // these tests are about the careful way (resume from stored bytes, per-file answers); FastFilesTest covers the fast one
+        fastFileMaxBytes = 0
     )
     private val root: File = java.nio.file.Files.createTempDirectory("wfp2p-test").toFile()
     private val cleanup = ArrayList<() -> Unit>()

@@ -289,20 +289,33 @@ class FileIncomingStore(
 
     // ---- the already-saved registry -----------------------------------------------------------
 
+    /** Lines in the log file now (the file is appended to, and rewritten only when it has grown a lot). */
+    private var lines = 0
+
     private fun completedMap(): LinkedHashMap<String, Done> {
         done?.let { return it }
+        lines = 0
         val map = LinkedHashMap<String, Done>()
         val file = File(metaDir, COMPLETED_FILE)
         for (line in readRecordLines(file)) {
             val f = TabLog.decode(line)
             if (f.size >= 5) {
                 try {
-                    map[f[0]] = Done(f[1].toLong(), f[2].toLong(), f[3], f[4].toLong())
+                    // the log is appended to: a later line for the same key replaces the earlier one (and is the newest)
+                    val entry = Done(f[1].toLong(), f[2].toLong(), f[3], f[4].toLong())
+                    map.remove(f[0])
+                    map[f[0]] = entry
+                    lines++
                 } catch (_: NumberFormatException) {
                 }
             }
         }
         done = map
+        if (lines > map.size + COMPACT_SLACK) {
+            // many replaced lines: write it again once, compact
+            done = map
+            saveCompleted()
+        }
         return map
     }
 
@@ -310,17 +323,33 @@ class FileIncomingStore(
         val map = completedMap()
         map.remove(key)
         map[key] = Done(size, lastModified, location, clock())
+        var trimmed = false
         while (map.size > MAX_COMPLETED) {
             map.remove(map.keys.first())
+            trimmed = true
         }
-        saveCompleted()
+        // One line appended per file. Rewriting the whole registry for every file (up to 5000 entries) made a folder of
+        // thousands of photos write hundreds of megabytes of bookkeeping; now it is rewritten only to compact it.
+        if (trimmed || lines >= map.size + COMPACT_SLACK) {
+            saveCompleted()
+            return
+        }
+        try {
+            File(metaDir, COMPLETED_FILE).appendText(encodeLine(key, map.getValue(key)), Charsets.UTF_8)
+            lines++
+        } catch (_: IOException) {
+            saveCompleted()
+        }
     }
 
+    private fun encodeLine(key: String, d: Done): String =
+        TabLog.encode(listOf(key, d.size.toString(), d.lastModified.toString(), d.location, d.at.toString())) + "\n"
+
     private fun saveCompleted() {
-        val text = completedMap().entries.joinToString("") { (key, d) ->
-            TabLog.encode(listOf(key, d.size.toString(), d.lastModified.toString(), d.location, d.at.toString())) + "\n"
-        }
+        val entries = completedMap().entries
+        val text = entries.joinToString("") { (key, d) -> encodeLine(key, d) }
         writeAtomic(File(metaDir, COMPLETED_FILE), text)
+        lines = entries.size
     }
 
     // ---- helpers ----------------------------------------------------------------------------------
@@ -371,5 +400,8 @@ class FileIncomingStore(
     private companion object {
         const val COMPLETED_FILE = "completed.log"
         const val MAX_COMPLETED = 5_000
+
+        /** The log may hold this many superseded lines before it is rewritten. */
+        const val COMPACT_SLACK = 500
     }
 }

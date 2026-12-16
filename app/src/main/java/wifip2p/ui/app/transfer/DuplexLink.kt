@@ -44,7 +44,9 @@ class DuplexLink(
     private val lanes: LaneSupport? = null
 ) {
     /** What this build tells the other phone it can do. */
-    private val myCaps: Int = Protocol.CAP_PROBE or (if (lanes != null) Protocol.CAP_LANES or Protocol.CAP_VERIFIED else 0)
+    private val myCaps: Int = Protocol.CAP_PROBE or
+        (if (tuning.fastFileMaxBytes > 0) Protocol.CAP_FAST_FILES else 0) or
+        (if (lanes != null) Protocol.CAP_LANES or Protocol.CAP_VERIFIED else 0)
 
     // The app's callbacks are guarded: an exception in the UI is reported, never allowed to break the link.
     private val outEvents = GuardedEvents(outRaw, ::reportInternal)
@@ -80,11 +82,33 @@ class DuplexLink(
     @Volatile
     var guestToken: String = ""
 
+    /**
+     * Guest side: a token made fresh for every connection attempt (a remembered phone's proof changes every minute).
+     * Wins over [guestToken] when set.
+     */
+    @Volatile
+    var guestTokenSource: (() -> String)? = null
+
+    /** Host side: the token the last accepted guest presented (the QR code's, a remembered phone's proof, or empty). */
+    @Volatile
+    var lastAcceptedToken: String = ""
+
+    /** Host side: a token that is not the QR code's may still be a remembered phone's proof. */
+    @Volatile
+    var trustedCheck: ((String) -> Boolean)? = null
+
+    /**
+     * Same-network mode with encryption switched on: every connection of this link goes through it ([LinkSecurity]).
+     * Set before [startHost] / [startGuest]; null = plain connections, exactly as before.
+     */
+    @Volatile
+    var security: LinkSecurity? = null
+
     @Volatile
     private var serverSocket: ServerSocket? = null
 
     private val sendExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "wfp2p-send").also { it.isDaemon = true }
+        Thread({ ThreadTuning.apply(); runnable.run() }, "wfp2p-send").also { it.isDaemon = true }
     }
 
     /** Group owner side: wait for the other phone. */
@@ -234,27 +258,39 @@ class DuplexLink(
         }
     }
 
-    private fun handleIncoming(socket: Socket) {
+    private fun handleIncoming(raw: Socket) {
+        var socket = raw
         try {
-            SocketOptions.apply(socket, tuning)
+            SocketOptions.apply(raw, tuning)
+            // encrypted link: the TLS handshake comes first, then the normal HELLO runs inside it
+            security?.let { socket = it.wrapAccepted(raw, tuning.handshakeTimeoutMs) }
             val guest = Handshake.asHost(
                 socket,
                 deviceName,
                 tuning.handshakeTimeoutMs,
                 tokenOk = { token ->
-                    if (strictToken) {
+                    val accepted = if (strictToken) {
                         val expected = accessToken
-                        expected != null && token.isNotEmpty() &&
-                                java.security.MessageDigest.isEqual(token.toByteArray(), expected.toByteArray())
+                        (expected != null && token.isNotEmpty() &&
+                                java.security.MessageDigest.isEqual(token.toByteArray(), expected.toByteArray())) ||
+                            // a remembered phone proves itself with a token of its own instead of the QR code's
+                            (token.isNotEmpty() && trustedCheck?.invoke(token) == true)
                     } else {
-                        token.isEmpty() || accessToken == null || token == accessToken
+                        token.isEmpty() || accessToken == null || token == accessToken ||
+                            (token.isNotEmpty() && trustedCheck?.invoke(token) == true)
                     }
+                    if (accepted) {
+                        lastAcceptedToken = token
+                    }
+                    accepted
                 },
                 deviceId = deviceId,
                 caps = myCaps
             ) {
-                admission.admit(socket.inetAddress)
+                admission.admit(raw.inetAddress)
             }
+            // The guest proved the token: from now on this link belongs to the phone behind this certificate
+            security?.let { if (!it.learnPeer(socket)) throw IOException("Unknown phone") }
             // The guest sends on its SENDER connection: that is where this phone receives, and vice versa.
             if (guest.role == Protocol.ROLE_SENDER) {
                 runReceive(socket, guest)
@@ -271,6 +307,7 @@ class DuplexLink(
             // not admitted, bad HELLO, timeout, or the channel simply ended: drop the connection
         } finally {
             closeQuietly(socket)
+            closeQuietly(raw)
         }
     }
 
@@ -279,13 +316,15 @@ class DuplexLink(
     private fun guestLoop(direction: ChannelDirection, address: String, port: Int) {
         var attempts = 0
         while (!stopped.get()) {
-            val socket = Socket()
+            val raw = Socket()
+            var socket: Socket = raw
             val host: Hello
             try {
-                socket.connect(InetSocketAddress(address, port), tuning.connectTimeoutMs)
-                SocketOptions.apply(socket, tuning)
+                raw.connect(InetSocketAddress(address, port), tuning.connectTimeoutMs)
+                SocketOptions.apply(raw, tuning)
+                security?.let { socket = it.wrapConnected(raw, address, port, tuning.handshakeTimeoutMs) }
                 val myRole = if (direction == ChannelDirection.SEND) Protocol.ROLE_SENDER else Protocol.ROLE_RECEIVER
-                host = Handshake.asGuest(socket, myRole, deviceName, tuning.handshakeTimeoutMs, guestToken, deviceId, myCaps)
+                host = Handshake.asGuest(socket, myRole, deviceName, tuning.handshakeTimeoutMs, guestTokenSource?.invoke() ?: guestToken, deviceId, myCaps)
                 attempts = 0
             } catch (_: VersionMismatchException) {
                 closeQuietly(socket)
@@ -335,7 +374,10 @@ class DuplexLink(
         val cancel = CancelToken()
         slot.cancel = cancel
         sendPeerCaps = peer.caps
-        val session = SenderSession(socket, tuning, outEvents, lanesFor(peer))
+        val session = SenderSession(
+            socket, tuning, outEvents, lanesFor(peer),
+            fastFiles = tuning.fastFileMaxBytes > 0 && Protocol.supportsFastFiles(peer.caps)
+        )
         admission.opened()
         try {
             session.start()
@@ -465,6 +507,7 @@ class DuplexLink(
 
     private fun spawn(name: String, body: () -> Unit) {
         val thread = Thread({
+            ThreadTuning.apply()
             try {
                 body()
             } catch (_: Throwable) {

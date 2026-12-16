@@ -353,4 +353,64 @@
     <string name="risky_program">Program file: do not run it unless you trust it</string>
     <string name="risky_script">Script file: do not run it unless you trust it</string>
     <string name="risky_disguised">Looks like a document, but it is a program</string>
+
+    <!-- Send text / link / clipboard (1.6.1) -->
+    <string name="send_text">Send text</string>
+    <string name="send_text_title">Send text or a link</string>
+    <string name="send_text_hint">Type or paste here</string>
+    <string name="send_text_action">Send</string>
+    <string name="send_text_paste">Paste</string>
+    <string name="msg_text_needs_connection">Connect to the other phone first, then send the text.</string>
+    <string name="msg_text_copied">Text received and copied</string>
+    <string name="msg_link_copied">Link received and copied</string>
+    <string name="msg_text_received">Text received (tap it to copy)</string>
+    <string name="row_text">Text</string>
+    <string name="row_link">Link</string>
+    <string name="settings_auto_copy_text">Copy received text automatically</string>
+    <string name="settings_auto_copy_text_hint">Text and links sent by the other phone go to your clipboard. Switch off to copy by tapping the row.</string>
+    <string name="row_tap_copy">Tap to copy</string>
+
+    <!-- Encrypted same-network mode (1.6.1) -->
+    <string name="settings_secure_lan">Encrypt hotspot / same-Wi-Fi transfers</string>
+    <string name="settings_secure_lan_hint">For a network other people can listen to. Wi-Fi Direct is already encrypted, so this changes nothing there. It uses a little more battery and CPU, so it is off by default. Both phones need this version.</string>
+    <string name="qr_lan_note_secure">Encrypted. Scan this code on the other phone.</string>
+    <string name="link_secure">🔒 Encrypted connection</string>
+    <string name="msg_secure_unavailable">Encryption is not available on this phone, so the link is NOT encrypted.</string>
+    <string name="msg_secure_unavailable_join">This code needs encryption, which is not available on this phone.</string>
+
+    <!-- Remembered phones / nearby (1.9.0) -->
+    <string name="peer_nearby">Nearby on this network · tap to connect</string>
+    <string name="msg_nearby_needs_qr">That phone asks for an encrypted link: scan its QR code once to connect.</string>
+    <string name="settings_remember_phones">Remember phones I connect to</string>
+    <string name="settings_remember_phones_hint">A phone you connected to with a QR code shows up as "nearby" on the same network later, and joins with one tap. On a network other people can use, also switch on encryption.</string>
+    <string name="settings_forget_phones">Forget all remembered phones</string>
+    <string name="msg_phones_forgotten">Remembered phones were forgotten</string>
+
+    <!-- "Just received" card (1.9.0) -->
+    <string name="drop_title">Just received</string>
+    <string name="drop_more">%1$s · and %2$d more</string>
+
+    <!-- Send clipboard: Quick Settings tile, app shortcut, Share sheet text (1.9.0) -->
+    <string name="shortcut_send_clipboard_short">Send clipboard</string>
+    <string name="shortcut_send_clipboard_long">Send clipboard to the connected phone</string>
+    <string name="clip_sent">Clipboard sent</string>
+    <string name="clip_empty">The clipboard is empty</string>
+    <string name="clip_not_connected">Not connected to another phone</string>
+    <string name="msg_shared_text_waiting">The text is sent as soon as the phones are connected</string>
+
+    <!-- Save folder, photos without place, diagnostics (1.10.0) -->
+    <string name="settings_save_folder">Save received files in</string>
+    <string name="settings_save_folder_choose">Choose folder</string>
+    <string name="settings_save_folder_default">Use default</string>
+    <string name="save_folder_default">Downloads/WifiP2P</string>
+    <string name="msg_save_folder_bad">Files cannot be saved in that folder. Choose another one.</string>
+    <string name="settings_strip_location">Send photos without their location</string>
+    <string name="settings_strip_location_hint">The place a photo was taken is removed while it is sent. The photo keeps its size and speed; date, orientation and camera stay. Photos (JPEG) only.</string>
+    <string name="settings_diag">Diagnostics</string>
+    <string name="settings_diag_hint">If a transfer was slow or failed, share this log with the person who builds the app. It holds connection events and speeds, no files and no photos.</string>
+    <string name="settings_diag_share">Share diagnostics</string>
+    <string name="msg_sent_summary_speed">Sent %1$d of %2$d · %3$s · %4$s on average</string>
+    <string name="msg_received_summary_speed">Received %1$d · %2$s · %3$s on average</string>
+    <string name="settings_auto_join">Connect to a nearby remembered phone by itself</string>
+    <string name="settings_auto_join_hint">When exactly one remembered phone is waiting on this network, join it without a tap.</string>
 </resources>

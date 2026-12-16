@@ -70,6 +70,16 @@ object Protocol {
      */
     const val CAP_VERIFIED = 2
 
+    /**
+     * Small files go without a question per file: the sender announces a file and sends it at once, and does not wait
+     * for the receiver's START and ACK before the next one (see [FileHeader.optimistic]). On a link with a round trip
+     * of a few milliseconds this removes about two round trips per file - the difference between 20 and 50 MB/s for
+     * a folder of photos. Only used when BOTH phones say so in their HELLO.
+     */
+    const val CAP_FAST_FILES = 8
+
+    fun supportsFastFiles(peerCaps: Int): Boolean = peerCaps and CAP_FAST_FILES != 0
+
     /** Lanes and verified records are used only with a peer that says so. */
     fun supportsVerifiedRecords(peerCaps: Int): Boolean = peerCaps and CAP_VERIFIED != 0
 
@@ -269,7 +279,14 @@ data class FileHeader(
     val size: Long,
     val mimeType: String,
     val lastModified: Long,
-    val key: String = ""
+    val key: String = "",
+    /**
+     * "The whole file follows right now, from byte 0, then FILE_END - do not wait for my reaction to your START." The
+     * receiver still answers START (it may already have the file, or refuse it) and ACK as usual, and swallows the bytes
+     * it does not need. Last field of the frame and written only when set, so a build that does not know it never
+     * sees it (the sender sets it only for a peer with [Protocol.CAP_FAST_FILES]).
+     */
+    val optimistic: Boolean = false
 ) {
 
     fun toFrame(): Frame = Frame(Protocol.TYPE_FILE, encode {
@@ -279,6 +296,9 @@ data class FileHeader(
         it.writeUTF(mimeType.take(100))
         it.writeLong(lastModified)
         it.writeUTF(key.take(Protocol.MAX_KEY_CHARS))
+        if (optimistic) {
+            it.writeByte(FLAG_OPTIMISTIC)
+        }
     })
 
     companion object {
@@ -292,8 +312,11 @@ data class FileHeader(
             if (index < 0 || size < 0 || key.length > Protocol.MAX_KEY_CHARS) {
                 throw ProtocolException("Invalid file header")
             }
-            FileHeader(index, name, size, mime, modified, key)
+            val flags = if (it.available() > 0) it.readUnsignedByte() else 0
+            FileHeader(index, name, size, mime, modified, key, optimistic = flags and FLAG_OPTIMISTIC != 0)
         }
+
+        private const val FLAG_OPTIMISTIC = 1
     }
 }
 

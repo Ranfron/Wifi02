@@ -122,9 +122,10 @@ class LayoutSafetyTest {
     fun sessionScreenKeepsEverythingAboveTheListInsideTheList() {
         val root = parse(File(moduleDir, "src/main/res/layout/activity_session.xml"))
         val direct = root.children()
-        // toolbar, the list area, the two progress cards, the bottom bar - nothing else may be stacked there
+        // toolbar, the list area, the two progress cards, the "just received" card (gone unless something just arrived),
+        // the bottom bar - nothing else may be stacked there
         assertEquals(
-            listOf("MaterialToolbar", "FrameLayout", "include", "include", "LinearLayout"),
+            listOf("MaterialToolbar", "FrameLayout", "include", "include", "include", "LinearLayout"),
             direct.map { it.tagName.substringAfterLast('.') }
         )
         val listArea = direct[1]

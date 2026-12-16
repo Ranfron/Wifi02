@@ -338,4 +338,64 @@
     <string name="risky_program">Program file: bharosa na ho to na chalayein</string>
     <string name="risky_script">Script file: bharosa na ho to na chalayein</string>
     <string name="risky_disguised">Document jaisi dikhti hai, par asal me program hai</string>
+
+    <!-- Send text / link / clipboard (1.6.1) -->
+    <string name="send_text">Text bhejein</string>
+    <string name="send_text_title">Text ya link bhejein</string>
+    <string name="send_text_hint">Yahan likhein ya paste karein</string>
+    <string name="send_text_action">Bhejein</string>
+    <string name="send_text_paste">Paste</string>
+    <string name="msg_text_needs_connection">Pehle dusre phone se connect karein, phir text bhejein.</string>
+    <string name="msg_text_copied">Text mila aur copy ho gaya</string>
+    <string name="msg_link_copied">Link mila aur copy ho gaya</string>
+    <string name="msg_text_received">Text mila (copy karne ke liye tap karein)</string>
+    <string name="row_text">Text</string>
+    <string name="row_link">Link</string>
+    <string name="settings_auto_copy_text">Mila hua text apne-aap copy karein</string>
+    <string name="settings_auto_copy_text_hint">Dusre phone se bheja text aur link aapke clipboard me aa jayega. Band karne par row par tap karke copy karein.</string>
+    <string name="row_tap_copy">Copy karne ke liye tap karein</string>
+
+    <!-- Encrypted same-network mode (1.6.1) -->
+    <string name="settings_secure_lan">Hotspot / same-Wi-Fi transfer encrypt karein</string>
+    <string name="settings_secure_lan_hint">Aise network ke liye jise dusre log sun sakte hain. Wi-Fi Direct pehle se encrypted hai, wahan kuch nahi badalta. Isme thodi zyada battery aur CPU lagti hai, isliye ye default me band hai. Dono phone me yahi version chahiye.</string>
+    <string name="qr_lan_note_secure">Encrypted. Ye code dusre phone par scan karein.</string>
+    <string name="link_secure">🔒 Encrypted connection</string>
+    <string name="msg_secure_unavailable">Is phone par encryption available nahi hai, isliye link encrypted NAHI hai.</string>
+    <string name="msg_secure_unavailable_join">Is code ke liye encryption chahiye, jo is phone par available nahi hai.</string>
+
+    <!-- Remembered phones / nearby (1.9.0) -->
+    <string name="peer_nearby">Isi network par paas me · connect karne ke liye tap karein</string>
+    <string name="msg_nearby_needs_qr">Wo phone encrypted link maangta hai: ek baar uska QR code scan karke connect karein.</string>
+    <string name="settings_remember_phones">Jin phone se connect karun unhe yaad rakhein</string>
+    <string name="settings_remember_phones_hint">QR code se juda phone baad me usi network par "paas me" dikhega aur ek tap se judega. Jis network ko dusre log bhi use karte hain, wahan encryption bhi chalu rakhein.</string>
+    <string name="settings_forget_phones">Yaad rakhe sabhi phone bhool jayein</string>
+    <string name="msg_phones_forgotten">Yaad rakhe phone bhula diye gaye</string>
+
+    <!-- "Just received" card (1.9.0) -->
+    <string name="drop_title">Abhi mila</string>
+    <string name="drop_more">%1$s · aur %2$d</string>
+
+    <!-- Send clipboard: Quick Settings tile, app shortcut, Share sheet text (1.9.0) -->
+    <string name="shortcut_send_clipboard_short">Clipboard bhejein</string>
+    <string name="shortcut_send_clipboard_long">Clipboard connected phone ko bhejein</string>
+    <string name="clip_sent">Clipboard bhej diya</string>
+    <string name="clip_empty">Clipboard khali hai</string>
+    <string name="clip_not_connected">Dusre phone se connect nahi hai</string>
+    <string name="msg_shared_text_waiting">Phone connect hote hi text bhej diya jayega</string>
+
+    <!-- Save folder, photos without place, diagnostics (1.10.0) -->
+    <string name="settings_save_folder">Mili hui files yahan save karein</string>
+    <string name="settings_save_folder_choose">Folder chunein</string>
+    <string name="settings_save_folder_default">Default use karein</string>
+    <string name="save_folder_default">Downloads/WifiP2P</string>
+    <string name="msg_save_folder_bad">Is folder me files save nahi ho sakti. Dusra folder chunein.</string>
+    <string name="settings_strip_location">Photo bina location ke bhejein</string>
+    <string name="settings_strip_location_hint">Bhejte samay photo se wo jagah hata di jati hai jahan wo khinchi thi. Photo ka size aur speed wahi rehti hai; date, orientation aur camera rehte hain. Sirf photo (JPEG).</string>
+    <string name="settings_diag">Diagnostics</string>
+    <string name="settings_diag_hint">Transfer slow raha ya fail hua ho to ye log app banane wale ko bhejein. Isme connection events aur speed hain, koi file ya photo nahi.</string>
+    <string name="settings_diag_share">Diagnostics bhejein</string>
+    <string name="msg_sent_summary_speed">%2$d me se %1$d bheji · %3$s · average %4$s</string>
+    <string name="msg_received_summary_speed">%1$d mili · %2$s · average %3$s</string>
+    <string name="settings_auto_join">Paas ke yaad rakhe phone se apne-aap connect hon</string>
+    <string name="settings_auto_join_hint">Is network par jab theek ek yaad rakha phone intezaar kar raha ho, to bina tap ke us se jud jayein.</string>
 </resources>

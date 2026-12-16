@@ -22,6 +22,7 @@ import wifip2p.ui.app.transfer.FileNames
 import wifip2p.ui.app.transfer.FileState
 import wifip2p.ui.app.transfer.Formatters
 import wifip2p.ui.app.transfer.RiskyFile
+import wifip2p.ui.app.transfer.TextShare
 import java.io.File
 
 private val PEER_DIFF = object : DiffUtil.ItemCallback<P2pPeer>() {
@@ -33,6 +34,12 @@ private val TRANSFER_DIFF = object : DiffUtil.ItemCallback<TransferItem>() {
     override fun areItemsTheSame(oldItem: TransferItem, newItem: TransferItem): Boolean = oldItem.id == newItem.id
     override fun areContentsTheSame(oldItem: TransferItem, newItem: TransferItem): Boolean = oldItem == newItem
 }
+
+/** The "status" of a remembered phone heard on the network (not a Wi-Fi Direct state). */
+const val NEARBY_STATUS = 100
+
+/** The "address" of such a phone starts with this, followed by its device id. */
+const val NEARBY_PREFIX = "nearby:"
 
 class PeerAdapter(
     private val onClick: (P2pPeer) -> Unit
@@ -54,6 +61,7 @@ class PeerAdapter(
                 WifiP2pDevice.CONNECTED -> R.string.peer_connected
                 WifiP2pDevice.INVITED -> R.string.peer_invited
                 WifiP2pDevice.FAILED -> R.string.peer_failed
+                NEARBY_STATUS -> R.string.peer_nearby
                 else -> R.string.peer_unavailable
             }
         )
@@ -146,6 +154,9 @@ class TransferAdapter(
         val folder = FileNames.dirOf(item.name)
         binding.tvName.text = FileNames.leafOf(item.name)
         var infoText = if (folder.isEmpty()) info else context.getString(R.string.join_dot, folder, info)
+        // rows are reused: a file name is one line, cut in the middle (a text row sets its own below)
+        binding.tvName.maxLines = 1
+        binding.tvName.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
 
         // A file that can run something (APK, exe, script) gets a note in amber. Nothing is asked and nothing is
         // blocked - a connected phone sends whatever it likes - the note only keeps nobody from installing by accident.
@@ -161,6 +172,22 @@ class TransferAdapter(
             infoText = context.getString(R.string.join_dot, context.getString(note), infoText)
             if (item.state == FileState.DONE || item.state == FileState.ACTIVE) {
                 binding.tvInfo.setTextColor(ContextCompat.getColor(context, R.color.warn_accent))
+            }
+        }
+        // A text or link sent with "Send text": its first line is the title, and the row says what it is.
+        if (TextShare.isShared(item.name)) {
+            val preview = item.preview.orEmpty()
+            val label = context.getString(
+                if (TextShare.kindOf(preview) == TextShare.Kind.LINK) R.string.row_link else R.string.row_text
+            )
+            binding.tvName.text = preview.ifEmpty { label }
+            // like a message in a chat: up to four lines
+            binding.tvName.maxLines = 4
+            binding.tvName.ellipsize = android.text.TextUtils.TruncateAt.END
+            infoText = if (!outgoing && item.state == FileState.DONE) {
+                context.getString(R.string.join_dot, label, context.getString(R.string.row_tap_copy))
+            } else {
+                context.getString(R.string.join_dot, label, info)
             }
         }
         binding.tvInfo.text = infoText

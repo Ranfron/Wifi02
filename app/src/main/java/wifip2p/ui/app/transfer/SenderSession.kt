@@ -44,7 +44,9 @@ class SenderSession(
     private val tuning: Tuning,
     private val events: SessionEvents,
     /** Null = this build or this link does not open extra lanes. */
-    private val lanes: LaneSupport? = null
+    private val lanes: LaneSupport? = null,
+    /** The receiver understands [Protocol.CAP_FAST_FILES]: small files go without a question per file. */
+    private val fastFiles: Boolean = false
 ) : Closeable {
 
     private val input: InputStream = socket.getInputStream()
@@ -193,7 +195,7 @@ class SenderSession(
     }
 
     @Throws(IOException::class)
-    private fun awaitFrame(expectedType: Int, timeoutMs: Long, cancel: CancelToken): Frame {
+    private fun awaitFrame(expectedType: Int, timeoutMs: Long, cancel: CancelToken, alsoType: Int = -1): Frame {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         while (true) {
             cancel.throwIfCancelled()
@@ -207,10 +209,188 @@ class SenderSession(
                 throw EOFException("Connection closed by the receiver")
             }
             val frame = item as Frame
-            if (frame.type != expectedType) {
+            if (frame.type != expectedType && frame.type != alsoType) {
                 throw ProtocolException("Unexpected message ${frame.type} (expected $expectedType)")
             }
             return frame
+        }
+    }
+
+    // ---- fast files: announce and send at once, confirm later ----------------------------------------------------
+
+    /**
+     * Small enough to go without a question per file. A file that is big enough for extra lanes keeps the careful way
+     * (the receiver's answer carries the lane offer); so does a file above [Tuning.fastFileMaxBytes], where one round
+     * trip is nothing next to the bytes and a cut link should resume instead of starting again.
+     */
+    private fun isFast(source: SendSource): Boolean =
+        fastFiles && source.size <= tuning.fastFileMaxBytes && (lanes == null || source.size < tuning.stripeMinBytes)
+
+    /** A fast file whose bytes are all written; the receiver's START / ACK for it are still to come. */
+    private class Pending(val name: String, val size: Long, val incomplete: Boolean) {
+        var startSeen = false
+    }
+
+    private class Tally {
+        var done = 0
+        var failed = 0
+    }
+
+    private fun finishFast(index: Int, pending: LinkedHashMap<Int, Pending>, tally: Tally, state: FileState, message: String?) {
+        val p = pending.remove(index) ?: return
+        events.onFileFinished(index, p.name, state, message, null)
+        if (state == FileState.DONE) tally.done++ else tally.failed++
+    }
+
+    /** Takes one answer of the receiver and settles the file it is about. */
+    private fun handleReply(frame: Frame, pending: LinkedHashMap<Int, Pending>, tally: Tally) {
+        if (frame.type == Protocol.TYPE_FILE_START) {
+            val start = FileStart.parse(frame)
+            val p = pending[start.index] ?: throw ProtocolException("Unexpected file start")
+            when {
+                start.alreadyStored -> finishFast(start.index, pending, tally, FileState.DONE, "Already saved on the other phone")
+                !start.accepted -> finishFast(start.index, pending, tally, FileState.FAILED, start.refusal)
+                start.offset > p.size -> throw ProtocolException("Invalid resume offset")
+                else -> p.startSeen = true
+            }
+        } else {
+            val ack = FileAck.parse(frame)
+            val p = pending[ack.index]
+                ?: throw ProtocolException(if (!ack.ok) ack.message.ifEmpty { "The receiver stopped" } else "Unexpected acknowledgement")
+            if (!p.startSeen) {
+                throw ProtocolException("Acknowledgement before start")
+            }
+            if (ack.ok && !p.incomplete) {
+                finishFast(ack.index, pending, tally, FileState.DONE, null)
+            } else {
+                val message = if (p.incomplete) {
+                    "Could not read the whole file on this phone"
+                } else {
+                    ack.message.ifEmpty { "The receiver could not store the file" }
+                }
+                finishFast(ack.index, pending, tally, FileState.FAILED, message)
+            }
+        }
+    }
+
+    /** Settles every answer that has already arrived, without waiting for more. */
+    private fun pollReplies(pending: LinkedHashMap<Int, Pending>, tally: Tally) {
+        while (pending.isNotEmpty()) {
+            val item = inbox.poll() ?: return
+            if (item === CLOSED) {
+                inbox.offer(CLOSED) // the next wait reports it
+                return
+            }
+            val frame = item as Frame
+            if (frame.type != Protocol.TYPE_FILE_START && frame.type != Protocol.TYPE_FILE_ACK) {
+                throw ProtocolException("Unexpected message ${frame.type}")
+            }
+            handleReply(frame, pending, tally)
+        }
+    }
+
+    /** Waits until the receiver has answered for every fast file sent so far. */
+    private fun settle(pending: LinkedHashMap<Int, Pending>, tally: Tally, cancel: CancelToken) {
+        while (pending.isNotEmpty()) {
+            handleReply(awaitFrame(Protocol.TYPE_FILE_START, tuning.ackTimeoutMs, cancel, Protocol.TYPE_FILE_ACK), pending, tally)
+        }
+    }
+
+    /**
+     * Sends a small file at once: header, all bytes, END - without waiting for START (it can only say "resume from
+     * byte N", "I have it" or "no", and the receiver copes with the bytes it does not need) and without waiting for the
+     * ACK of this or any earlier file. Returns true when the file failed before anything was sent.
+     */
+    private fun sendFast(
+        index: Int, source: SendSource, cancel: CancelToken, tracker: Tracker,
+        pending: LinkedHashMap<Int, Pending>, tally: Tally
+    ): Boolean {
+        events.onFileStarted(index, source.name, source.size)
+        val key = source.key.ifEmpty { "${source.name}|${source.size}|${source.lastModified}" }
+        val stream: InputStream = try {
+            source.open()
+        } catch (e: Exception) {
+            events.onFileFinished(index, source.name, FileState.FAILED, "Cannot read file: ${describeError(e)}", null)
+            return true
+        }
+        try {
+            // bounded: a broken link makes the sender repeat at most this many small files
+            while (pending.size >= tuning.fastWindowFiles) {
+                handleReply(awaitFrame(Protocol.TYPE_FILE_START, tuning.ackTimeoutMs, cancel, Protocol.TYPE_FILE_ACK), pending, tally)
+            }
+            val size = source.size
+            val crc = CRC32()
+            var incomplete = false
+            var sourceDone = false
+            var produced = 0L
+            var sent = 0L
+            val produce: (Chunk) -> Boolean = { chunk ->
+                val remaining = size - produced
+                if (remaining <= 0) {
+                    false
+                } else {
+                    val want = minOf(chunk.data.size.toLong(), remaining).toInt()
+                    var got = 0
+                    if (!sourceDone) {
+                        got = try {
+                            FrameIO.readUpTo(stream, chunk.data, want)
+                        } catch (_: Exception) {
+                            -1
+                        }
+                        if (got < want) {
+                            sourceDone = true
+                            incomplete = true
+                            got = maxOf(got, 0)
+                        }
+                    }
+                    // what the source could not deliver is padded: the receiver drops the file but the stream stays in sync
+                    if (got < want) {
+                        Arrays.fill(chunk.data, got, want, 0.toByte())
+                    }
+                    crc.update(chunk.data, 0, want)
+                    chunk.length = want
+                    produced += want
+                    true
+                }
+            }
+            synchronized(writeLock) {
+                fileInProgress = true
+                FrameIO.write(
+                    output,
+                    FileHeader(index, source.name, size, source.mimeType, source.lastModified, key, optimistic = true).toFrame()
+                )
+                transferring = true
+                touch()
+                ChunkPipe.run(
+                    pool = pool,
+                    expectedBytes = size,
+                    cancel = cancel,
+                    threadName = "wfp2p-read",
+                    producer = produce,
+                    consumer = { chunk ->
+                        output.write(chunk.data, 0, chunk.length)
+                        sent += chunk.length
+                        tracker.batchBytes += chunk.length
+                        touch()
+                        tracker.emit(index, source.name, sent, size, force = false)
+                    }
+                )
+                FrameIO.write(output, FileEnd(crc.value, incomplete).toFrame())
+                fileInProgress = false
+            }
+            transferring = false
+            tracker.emit(index, source.name, sent, size, force = true)
+            pending[index] = Pending(source.name, size, incomplete)
+            return false
+        } finally {
+            transferring = false
+            synchronized(writeLock) {
+                fileInProgress = false
+            }
+            try {
+                stream.close()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -284,8 +464,8 @@ class SenderSession(
         val total = sources.sumOf { it.size }
         events.onBatchStarted(sources.size, total)
         val tracker = Tracker(total)
-        var done = 0
-        var failed = 0
+        val tally = Tally()
+        val pending = LinkedHashMap<Int, Pending>()
         var index = 0
         try {
             write(BatchInfo(sources.size, total).toFrame())
@@ -295,14 +475,26 @@ class SenderSession(
             }
             while (index < sources.size) {
                 cancel.throwIfCancelled()
-                when (sendOne(index, sources[index], cancel, tracker)) {
-                    FileState.DONE -> done++
-                    else -> failed++
+                val source = sources[index]
+                if (isFast(source)) {
+                    if (sendFast(index, source, cancel, tracker, pending, tally)) {
+                        tally.failed++
+                    }
+                    index++
+                    pollReplies(pending, tally) // settles what has already come back, never waits
+                } else {
+                    // a careful file expects the very next frame to be its own answer: settle the fast ones first
+                    settle(pending, tally, cancel)
+                    when (sendOne(index, source, cancel, tracker)) {
+                        FileState.DONE -> tally.done++
+                        else -> tally.failed++
+                    }
+                    index++
                 }
-                index++
             }
+            settle(pending, tally, cancel)
             write(Frame(Protocol.TYPE_BATCH_END))
-            return BatchResult(done, failed, 0, null)
+            return BatchResult(tally.done, tally.failed, 0, null)
         } catch (t: Throwable) {
             val cancelled = cancel.cancelled || t is CancelledException
             val state = when {
@@ -315,10 +507,16 @@ class SenderSession(
                 cancelled || t is RejectedException -> describeError(t)
                 else -> closeReason ?: receiverExplanation() ?: describeError(t)
             }
+            // fast files that were sent but not confirmed: the receiver may have them or not - they continue later
+            for ((i, p) in pending) {
+                events.onFileFinished(i, p.name, state, message, null)
+            }
             for (i in index until sources.size) {
                 events.onFileFinished(i, sources[i].name, state, message, null)
             }
-            val unfinished = sources.size - index
+            val done = tally.done
+            val failed = tally.failed
+            val unfinished = sources.size - index + pending.size
             if (t !is RejectedException) {
                 close() // the byte stream may be in the middle of a file - it cannot be reused
             }

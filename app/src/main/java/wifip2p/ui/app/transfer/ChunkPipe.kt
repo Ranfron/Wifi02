@@ -117,6 +117,7 @@ object ChunkPipe {
         val failure = AtomicReference<Throwable?>(null)
 
         val helper = Thread({
+            ThreadTuning.apply()
             try {
                 while (!abort.get()) {
                     val chunk = free.poll(POLL_MS, TimeUnit.MILLISECONDS) ?: continue

@@ -48,7 +48,9 @@ data class TransferItem(
     val state: FileState,
     val message: String? = null,
     /** Where a received file was stored (content or file Uri string). */
-    val location: String? = null
+    val location: String? = null,
+    /** First line of a text / link that was sent as text (see TextShare); null for a normal file. */
+    val preview: String? = null
 )
 
 /** Live numbers of the file (and the batch it belongs to) that is moving right now. */
@@ -111,8 +113,15 @@ data class HubState(
     /** The Wi-Fi connection this phone is a client of (same-network mode only): band, link rate, signal. */
     val link: LinkInfo? = null,
     /** The line about the link speed test ("Testing...", the result, or why it did not work). */
-    val linkTest: String? = null
+    val linkTest: String? = null,
+    /** The connections of this link are encrypted (same-network mode with encryption on). */
+    val secure: Boolean = false,
+    /** Remembered phones that are waiting for a friend on this network right now (join side). */
+    val nearby: List<NearbyPhone> = emptyList()
 )
+
+/** A remembered phone heard on the network: one tap joins it, no QR code. */
+data class NearbyPhone(val deviceId: String, val name: String, val address: String, val port: Int, val secure: Boolean)
 
 val TransferItem.isFinished: Boolean
     get() = state == FileState.DONE || state == FileState.FAILED || state == FileState.CANCELLED

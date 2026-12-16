@@ -554,6 +554,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
+    <!-- The file that arrived last, for a few seconds -->
+
+    <include
+        android:id="@+id/cardDrop"
+        layout="@layout/layout_drop_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
     <!-- Always in thumb reach: leave, or pick files -->
 
     <LinearLayout
@@ -576,6 +584,20 @@
             android:minHeight="56dp"
             android:text="@string/disconnect"
             android:visibility="gone" />
+
+        <!-- Text / link / clipboard to the other phone: no question on either side -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSendText"
+            style="@style/Widget.App.Button.Outlined"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="56dp"
+            android:minHeight="56dp"
+            android:layout_marginStart="10dp"
+            android:contentDescription="@string/send_text"
+            app:icon="@drawable/ic_text_snippet"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSendFiles"

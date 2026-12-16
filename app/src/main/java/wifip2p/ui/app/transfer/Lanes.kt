@@ -138,6 +138,15 @@ object PlainLaneDialer : LaneDialer {
     }
 }
 
+/** Wraps another dialer so that every lane it opens is encrypted ([LinkSecurity], guest side). */
+class SecureLaneDialer(private val inner: LaneDialer, private val security: LinkSecurity) : LaneDialer {
+    @Throws(IOException::class)
+    override fun connect(endpoint: LaneEndpoint, timeoutMs: Int): Socket {
+        val raw = inner.connect(endpoint, timeoutMs)
+        return security.wrapConnected(raw, endpoint.host, endpoint.port, timeoutMs)
+    }
+}
+
 /** The addresses of THIS phone at which the other phone may open lanes (the phone's USB address, for instance). */
 fun interface LocalEndpoints {
     /** [main] is the connection the file is announced on; [port] is the lane server's port. */
@@ -282,7 +291,11 @@ class LaneInbox internal constructor(val token: String, private val maxLanes: In
  * Listens for lanes on an ephemeral port. A connection is admitted only if it names a token that
  * [expect] registered; everything else is dropped after the hello, without a word.
  */
-class LaneServer(private val tuning: Tuning) : Closeable {
+class LaneServer(
+    private val tuning: Tuning,
+    /** Encrypted link: every lane is wrapped before its first byte is read. null = plain lanes. */
+    private val security: LinkSecurity? = null
+) : Closeable {
     private val inboxes = ConcurrentHashMap<String, LaneInbox>()
     private val handshaking = AtomicInteger(0)
 
@@ -372,10 +385,12 @@ class LaneServer(private val tuning: Tuning) : Closeable {
         }
     }
 
-    private fun admit(socket: Socket) {
+    private fun admit(raw: Socket) {
+        var socket = raw
         try {
-            socket.soTimeout = HELLO_TIMEOUT_MS
-            SocketOptions.apply(socket, tuning)
+            raw.soTimeout = HELLO_TIMEOUT_MS
+            SocketOptions.apply(raw, tuning)
+            security?.let { socket = it.wrapAccepted(raw, HELLO_TIMEOUT_MS) }
             val input = DataInputStream(socket.getInputStream())
             if (input.readInt() != LANE_MAGIC) {
                 throw ProtocolException("Not a lane")
@@ -393,6 +408,7 @@ class LaneServer(private val tuning: Tuning) : Closeable {
             }
         } catch (_: Throwable) {
             closeQuietly(socket)
+            closeQuietly(raw)
         }
     }
 

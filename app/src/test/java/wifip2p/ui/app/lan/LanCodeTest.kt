@@ -106,3 +106,38 @@ class LanCodeTest {
         assertNull(ConnectCode.parse(code().encode()))
     }
 }
+
+/** The optional certificate pin of an encrypted same-network code. */
+class LanCodePinTest {
+    private val pin = "0123456789abcdef0123456789abcdef"
+
+    @Test
+    fun aPinSurvivesEncodeAndParse() {
+        val code = LanCode(listOf("192.168.43.1", "192.168.1.20"), 8765, "Phone", LanCode.newNonce(), pin)
+        val back = LanCode.parse(code.encode())
+        assertEquals(pin, back?.pin)
+        assertEquals(code, back)
+        assertTrue(code.encode().length < 260)
+    }
+
+    @Test
+    fun aCodeWithoutAPinIsAPlainLink() {
+        val code = LanCode(listOf("192.168.43.1"), 8765, "Phone", LanCode.newNonce())
+        assertFalse(code.encode().contains("&f="))
+        assertEquals(null, LanCode.parse(code.encode())?.pin)
+    }
+
+    @Test
+    fun aBrokenPinMakesTheWholeCodeInvalid() {
+        val good = LanCode(listOf("192.168.43.1"), 8765, "Phone", LanCode.newNonce(), pin).encode()
+        assertEquals(null, LanCode.parse(good.replace(pin, "zzzz")))
+        assertEquals(null, LanCode.parse(good.replace(pin, "abcd")))
+    }
+
+    @Test
+    fun theLongestEncryptedCodeStillFits() {
+        val code = LanCode(listOf("192.168.255.254", "172.31.255.254", "10.255.255.254"), 65535, "x".repeat(24), LanCode.newNonce(), pin)
+        assertTrue(code.encode().length <= 260)
+        assertEquals(code, LanCode.parse(code.encode()))
+    }
+}

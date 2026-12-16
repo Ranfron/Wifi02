@@ -94,9 +94,41 @@ data class OutgoingEntry(
 
 class OutgoingLedger(
     private val file: File,
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    /**
+     * > 0: the file is rewritten at most once per this many milliseconds after a REMOVAL (a finished file). Rewriting it
+     * for every one of a thousand finished files was quadratic work; losing the last second in a crash only means a file
+     * that already arrived is offered again (the receiver says it has it). Storing an entry is always written at once.
+     */
+    private val deferRemovalWritesMs: Long = 0
 ) {
     private val lock = Any()
+    private var saveScheduled = false
+    private val timer by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "wfp2p-ledger").also { it.isDaemon = true }
+        }
+    }
+
+    private fun saveLater() {
+        if (deferRemovalWritesMs <= 0) {
+            save()
+            return
+        }
+        if (saveScheduled) {
+            return
+        }
+        saveScheduled = true
+        timer.schedule({
+            synchronized(lock) {
+                saveScheduled = false
+                try {
+                    save()
+                } catch (_: Exception) {
+                }
+            }
+        }, deferRemovalWritesMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
     private var entries: LinkedHashMap<String, OutgoingEntry>? = null
 
     /** Newest first. */
@@ -130,7 +162,7 @@ class OutgoingLedger(
     fun remove(key: String): OutgoingEntry? = synchronized(lock) {
         val removed = loaded().remove(key)
         if (removed != null) {
-            save()
+            saveLater()
         }
         removed
     }
@@ -204,21 +236,48 @@ class HistoryLog(private val file: File, private val capacity: Int = 500) {
     /** Newest first. */
     fun list(): List<HistoryEntry> = synchronized(lock) { readAll().reversed() }
 
+    /** Lines in the file, or -1 while it has not been counted yet. */
+    private var lines = -1
+
+    /**
+     * One line is appended per finished file. (Reading and rewriting all [capacity] entries for every file cost a few
+     * milliseconds each - a folder of a thousand photos kept the phone busy with its own bookkeeping.) The file is
+     * rewritten with the newest [capacity] entries only when it has grown [SLACK] lines past that.
+     */
     fun add(entry: HistoryEntry) {
         synchronized(lock) {
-            val all = readAll() + entry
-            val kept = if (all.size > capacity) all.subList(all.size - capacity, all.size) else all
-            writeAtomic(file, kept.joinToString("") { TabLog.encode(encode(it)) + "\n" })
+            if (lines < 0) {
+                lines = readRecordLines(file).size
+            }
+            try {
+                file.parentFile?.mkdirs()
+                file.appendText(TabLog.encode(encode(entry)) + "\n", Charsets.UTF_8)
+                lines++
+            } catch (_: java.io.IOException) {
+                val all = readAll() + entry
+                writeAtomic(file, all.takeLast(capacity).joinToString("") { TabLog.encode(encode(it)) + "\n" })
+                lines = minOf(all.size, capacity)
+                return
+            }
+            if (lines > capacity + SLACK) {
+                writeAtomic(file, readAll().takeLast(capacity).joinToString("") { TabLog.encode(encode(it)) + "\n" })
+                lines = capacity
+            }
         }
     }
 
     fun clear() {
         synchronized(lock) {
             file.delete()
+            lines = 0
         }
     }
 
-    private fun readAll(): List<HistoryEntry> = readRecordLines(file).mapNotNull { decode(it) }
+    private fun readAll(): List<HistoryEntry> = readRecordLines(file).mapNotNull { decode(it) }.takeLast(capacity)
+
+    private companion object {
+        const val SLACK = 100
+    }
 
     private fun encode(e: HistoryEntry): List<String> = listOf(
         e.time.toString(), if (e.outgoing) "1" else "0", e.peer, e.name,

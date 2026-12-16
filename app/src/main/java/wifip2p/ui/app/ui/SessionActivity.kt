@@ -9,6 +9,10 @@ import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -26,7 +30,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import wifip2p.ui.app.R
 import wifip2p.ui.app.databinding.ActivitySessionBinding
+import wifip2p.ui.app.databinding.LayoutDropCardBinding
 import wifip2p.ui.app.databinding.LayoutTransferCardBinding
+import wifip2p.ui.app.files.FileKind
 import wifip2p.ui.app.hub.ActiveTransfer
 import wifip2p.ui.app.hub.Direction
 import wifip2p.ui.app.hub.HubState
@@ -43,6 +49,8 @@ import wifip2p.ui.app.usb.UsbState
 import wifip2p.ui.app.p2p.P2pPeer
 import wifip2p.ui.app.qr.QrBitmap
 import wifip2p.ui.app.storage.FileOpener
+import androidx.appcompat.widget.AppCompatEditText
+import wifip2p.ui.app.transfer.TextShare
 import wifip2p.ui.app.transfer.FileNames
 import wifip2p.ui.app.transfer.FileState
 import wifip2p.ui.app.transfer.Formatters
@@ -62,6 +70,14 @@ class SessionActivity : AppCompatActivity() {
     private lateinit var permissionFlow: PermissionFlow
     private lateinit var cardOut: LayoutTransferCardBinding
     private lateinit var cardIn: LayoutTransferCardBinding
+    private lateinit var cardDrop: LayoutDropCardBinding
+
+    // "just received" card
+    private var lastDropId = -1L
+    private var dropShownAt = 0L
+    private var dropBurst = 0
+    private var dropItem: TransferItem? = null
+    private val hideDrop = Runnable { cardDrop.root.show(false); dropBurst = 0 }
 
     private val hub: TransferHub
         get() = transferHub()
@@ -73,7 +89,13 @@ class SessionActivity : AppCompatActivity() {
     private var lastQrPayload: String? = null
     private var lastScrolledItem = -1L
 
-    private val peerAdapter = PeerAdapter { peer -> hub.connectTo(peer) }
+    private val peerAdapter = PeerAdapter { peer ->
+        if (peer.address.startsWith(NEARBY_PREFIX)) {
+            hub.joinNearby(peer.address.removePrefix(NEARBY_PREFIX)) // a remembered phone on this network: no QR code
+        } else {
+            hub.connectTo(peer)
+        }
+    }
     private val transferAdapter = TransferAdapter { item -> open(item) }
     private val unfinishedAdapter = RecordAdapter(
         onPrimary = { row -> onUnfinishedAction(row, primary = true) },
@@ -120,6 +142,8 @@ class SessionActivity : AppCompatActivity() {
         setContentView(binding.root)
         cardOut = LayoutTransferCardBinding.bind(binding.cardOut.root)
         cardIn = LayoutTransferCardBinding.bind(binding.cardIn.root)
+        cardDrop = LayoutDropCardBinding.bind(binding.cardDrop.root)
+        cardDrop.root.setOnClickListener { dropItem?.let { open(it) } }
 
         // Opened from the Share sheet there is no role: the sending phone joins the other one.
         val sharing = intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE
@@ -165,6 +189,7 @@ class SessionActivity : AppCompatActivity() {
         }
         binding.btnDisconnect.setOnClickListener { hub.disconnect() }
         binding.btnSendFiles.setOnClickListener { sendPicker.launch(Intent(this, PickerActivity::class.java)) }
+        binding.btnSendText.setOnClickListener { showSendText() }
         binding.btnLowBand.setOnClickListener { transferHub().requestLowBand() }
         binding.rowUnfinishedHeader.setOnClickListener {
             unfinishedOpen = !unfinishedOpen
@@ -400,6 +425,9 @@ class SessionActivity : AppCompatActivity() {
                 lines.add(getString(R.string.link_slow_band))
             }
         }
+        if (state.secure && state.phase == Phase.CONNECTED) {
+            lines.add(getString(R.string.link_secure))
+        }
         state.linkTest?.let { lines.add(it) }
         binding.tvLink.text = lines.joinToString("\n")
         binding.tvLink.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
@@ -467,11 +495,13 @@ class SessionActivity : AppCompatActivity() {
         binding.btnSearch.setText(if (state.discovering) R.string.searching else R.string.search_devices)
         binding.btnScan.isEnabled = !host && state.phase == Phase.READY
 
-        val peers = !host && state.peers.isNotEmpty()
+        val nearby = state.nearby.map { P2pPeer(it.name, NEARBY_PREFIX + it.deviceId, NEARBY_STATUS) }
+        val shown = if (host) emptyList() else nearby + state.peers
+        val peers = shown.isNotEmpty()
         binding.rvPeers.show(peers)
-        peerAdapter.submitList(if (host) emptyList() else state.peers)
+        peerAdapter.submitList(shown)
 
-        binding.tvEmpty.show(!host && state.peers.isEmpty() && state.phase != Phase.CONNECTING)
+        binding.tvEmpty.show(!host && shown.isEmpty() && state.phase != Phase.CONNECTING)
         binding.tvEmpty.setText(
             when {
                 state.discovering -> R.string.empty_searching
@@ -533,6 +563,7 @@ class SessionActivity : AppCompatActivity() {
      */
     private fun renderSessionArea(state: HubState, connected: Boolean) {
         binding.btnDisconnect.show(connected)
+        binding.btnSendText.show(connected && state.sendReady)
         binding.btnSendFiles.isEnabled = true
         binding.btnSendFiles.setText(if (connected && state.sendReady) R.string.send_files else R.string.add_files)
         val offline = !connected && filesTab
@@ -548,7 +579,84 @@ class SessionActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * The file that arrived last gets a card for a few seconds: its picture assembles itself and the phone gives a short
+     * tap. A folder arriving fast is not a flicker of cards: at most one change a second, and the card counts the rest.
+     */
+    private fun renderDrop(state: HubState) {
+        val received = state.items.filter { it.direction == Direction.IN && it.state == FileState.DONE && it.location != null }
+        val newest = received.maxByOrNull { it.id } ?: return
+        if (lastDropId < 0) {
+            lastDropId = newest.id // what was there when the screen opened is not "just received"
+            return
+        }
+        if (newest.id <= lastDropId) {
+            return
+        }
+        val fresh = received.count { it.id > lastDropId }
+        val now = android.os.SystemClock.uptimeMillis()
+        val visible = cardDrop.root.visibility == View.VISIBLE
+        if (visible && now - dropShownAt < DROP_MIN_GAP_MS) {
+            return // the next render shows it; nothing is lost, the id only moves on when it is shown
+        }
+        lastDropId = newest.id
+        dropBurst = if (visible) dropBurst + fresh else fresh
+        dropShownAt = now
+        dropItem = newest
+        val kind = FileKind.of(newest.name)
+        val leaf = FileNames.leafOf(newest.name)
+        val shownName = if (TextShare.isShared(newest.name)) newest.preview.orEmpty().ifEmpty { leaf } else leaf
+        cardDrop.tvDropName.text = shownName
+        val size = Formatters.size(newest.size)
+        cardDrop.tvDropInfo.text = if (dropBurst > 1) {
+            getString(R.string.drop_more, size, dropBurst - 1)
+        } else {
+            size
+        }
+        KindStyle.showIcon(cardDrop.dropBox, cardDrop.ivDropKind, cardDrop.ivDropThumb, kind)
+        cardDrop.ivDropKind.show(true)
+        cardDrop.ivDropPicture.clear()
+        cardDrop.ivDropPicture.show(false)
+        val location = newest.location
+        if (location != null && (kind == FileKind.IMAGE || kind == FileKind.VIDEO)) {
+            com.bumptech.glide.Glide.with(this).asBitmap().load(pictureModel(location)).override(256, 256)
+                .into(object : com.bumptech.glide.request.target.CustomTarget<android.graphics.Bitmap>() {
+                    override fun onResourceReady(
+                        resource: android.graphics.Bitmap,
+                        transition: com.bumptech.glide.request.transition.Transition<in android.graphics.Bitmap>?
+                    ) {
+                        if (dropItem?.id == newest.id) {
+                            cardDrop.ivDropKind.show(false)
+                            cardDrop.ivDropPicture.show(true)
+                            cardDrop.ivDropPicture.reveal(resource)
+                        }
+                    }
+
+                    override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) = Unit
+                })
+        }
+        if (!visible) {
+            cardDrop.root.alpha = 0f
+            cardDrop.root.translationY = 24f * resources.displayMetrics.density
+            cardDrop.root.show(true)
+            cardDrop.root.animate().alpha(1f).translationY(0f).setDuration(220).start()
+        }
+        Haptics.received(cardDrop.root)
+        cardDrop.root.removeCallbacks(hideDrop)
+        cardDrop.root.postDelayed(hideDrop, DROP_VISIBLE_MS)
+    }
+
+    private fun pictureModel(location: String): Any {
+        val uri = android.net.Uri.parse(location)
+        return when (uri.scheme) {
+            null -> java.io.File(location)
+            "file" -> java.io.File(uri.path ?: location)
+            else -> uri
+        }
+    }
+
     private fun renderTransfers(state: HubState) {
+        renderDrop(state)
         cardOut.root.show(state.activeOut != null)
         val out = state.activeOut
         if (out != null) showCard(cardOut, out, R.string.label_sending) else cardOut.spark.reset()
@@ -714,11 +822,68 @@ class SessionActivity : AppCompatActivity() {
         if (uris.isNotEmpty()) {
             hub.addPendingShare(uris)
             Toast.makeText(this, getString(R.string.msg_shared_waiting, uris.size), Toast.LENGTH_SHORT).show()
+            return
         }
+        // text or a link shared from a browser or a notes app: no file, only EXTRA_TEXT
+        val text = if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
+        if (!text.isNullOrBlank()) {
+            hub.addPendingText(text)
+            Toast.makeText(this, R.string.msg_shared_text_waiting, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** A small box for a note or a link; "Paste" fills it from the clipboard. Nothing is asked on the other phone. */
+    private fun showSendText() {
+        val input = AppCompatEditText(this).apply {
+            hint = getString(R.string.send_text_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 3
+            maxLines = 8
+            gravity = Gravity.TOP or Gravity.START
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = FrameLayout(this).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(
+                input,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+        }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.send_text_title)
+            .setView(box)
+            .setPositiveButton(R.string.send_text_action) { _, _ ->
+                val text = input.text?.toString().orEmpty()
+                if (text.isNotBlank()) {
+                    hub.sendText(text)
+                }
+            }
+            .setNeutralButton(R.string.send_text_paste, null)
+            .setNegativeButton(R.string.close, null)
+            .create()
+        dialog.setOnShowListener {
+            // set after show() so that "Paste" does not close the box
+            dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+                val clip = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+                val pasted = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+                if (pasted.isNotEmpty()) {
+                    input.setText(pasted)
+                    input.setSelection(pasted.length)
+                }
+            }
+            input.requestFocus()
+        }
+        dialog.show()
     }
 
     private fun open(item: TransferItem) {
         val location = item.location ?: return
+        if (TextShare.isShared(item.name)) {
+            // a received text: tapping it puts it on the clipboard again (it is also saved as a small .txt file)
+            hub.copyReceivedText(location)
+            return
+        }
         if (!FileOpener.open(this, location, item.name)) {
             Toast.makeText(this, R.string.no_app_to_open, Toast.LENGTH_SHORT).show()
         }
@@ -744,3 +909,6 @@ class SessionActivity : AppCompatActivity() {
         }
     }
 }
+
+private const val DROP_MIN_GAP_MS = 1_000L
+private const val DROP_VISIBLE_MS = 7_000L

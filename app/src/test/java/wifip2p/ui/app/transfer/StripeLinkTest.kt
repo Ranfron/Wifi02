@@ -35,7 +35,8 @@ class StripeLinkTest {
         stripeMinBytes = 1L * 1024 * 1024,
         laneConnectTimeoutMs = 1_000,
         laneWaitMs = 3_000,
-        stripeWindowChunks = 8
+        stripeWindowChunks = 8,
+        fastFileMaxBytes = 0 // the careful way is under test here; FastFilesTest covers the fast one
     )
     private val root: File = java.nio.file.Files.createTempDirectory("wfp2p-stripe").toFile()
     private val cleanup = ArrayList<() -> Unit>()

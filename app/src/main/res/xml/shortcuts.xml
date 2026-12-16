@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Long-press the app icon: send what is on the clipboard to the connected phone -->
+    <shortcut
+        android:shortcutId="send_clipboard"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_clipboard"
+        android:shortcutShortLabel="@string/shortcut_send_clipboard_short"
+        android:shortcutLongLabel="@string/shortcut_send_clipboard_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="wifip2p.ui.app.ui.ClipboardSendActivity"
+            android:targetPackage="wifip2p.ui.app" />
+    </shortcut>
+</shortcuts>

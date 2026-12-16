@@ -139,6 +139,7 @@ object StripePipe {
 
         val threads = ArrayList<Thread>()
         threads.add(Thread({
+            ThreadTuning.apply()
             try {
                 var position = startOffset
                 while (!abort.get()) {
@@ -160,6 +161,7 @@ object StripePipe {
 
         for ((i, out) in outputs.withIndex()) {
             threads.add(Thread({
+                ThreadTuning.apply()
                 try {
                     while (!abort.get()) {
                         val chunk = full.poll(POLL_MS, TimeUnit.MILLISECONDS) ?: continue
@@ -270,7 +272,7 @@ class StripeReader(
 
     fun start() {
         for ((i, input) in inputs.withIndex()) {
-            val thread = Thread({ readerLoop(i, input) }, "$threadName-$i")
+            val thread = Thread({ ThreadTuning.apply(); readerLoop(i, input) }, "$threadName-$i")
             thread.isDaemon = true
             thread.start()
         }

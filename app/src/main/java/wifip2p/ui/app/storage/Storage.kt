@@ -14,6 +14,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import android.media.MediaScannerConnection
+import wifip2p.ui.app.util.Settings
 import wifip2p.ui.app.transfer.FileFingerprint
 import wifip2p.ui.app.transfer.FileNames
 import wifip2p.ui.app.transfer.FrameIO
@@ -353,10 +354,21 @@ class DownloadsMedium(private val context: Context) : Medium {
 
     private val mediaStore by lazy { MediaStoreMedium(context) }
     private val folder by lazy { FileMedium(legacyFolder()) }
+    private val saf by lazy { SafMedium(context) }
 
-    private fun preferred(): Medium = if (fastAccess()) folder else mediaStore
+    /** A folder chosen in Settings wins (while its permission holds); otherwise Downloads/WifiP2P as before. */
+    private fun preferred(): Medium = when {
+        Settings.saveTree(context) != null && saf.available() -> saf
+        fastAccess() -> folder
+        else -> mediaStore
+    }
 
-    private fun forRef(ref: String): Medium = if (ref.startsWith("content:")) mediaStore else folder
+    /** Items remember where they were made: MediaStore items, items of a chosen folder, and plain files. */
+    private fun forRef(ref: String): Medium = when {
+        ref.startsWith("content://media/") -> mediaStore
+        ref.startsWith("content:") -> saf
+        else -> folder
+    }
 
     override fun freeSpace(): Long = preferred().freeSpace()
 
