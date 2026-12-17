@@ -68,6 +68,12 @@ object ChatStore {
         runCatching { file(c).writeText(a.toString()) }
     }
 
+    private fun names(c: Context) = c.getSharedPreferences("chat_names", Context.MODE_PRIVATE)
+
+    fun setName(c: Context, peer: String, name: String) = names(c).edit().putString(peer, name).apply()
+
+    fun name(c: Context, peer: String): String = names(c).getString(peer, null) ?: peer
+
     fun add(c: Context, m: Msg) = edit(c) { it.add(m) }
 
     fun markSent(c: Context, id: String) = edit(c) { l ->

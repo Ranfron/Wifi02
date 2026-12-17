@@ -128,6 +128,7 @@ object StripePipe {
         val failure = AtomicReference<Throwable?>(null)
         val running = CountDownLatch(outputs.size + 1)
         val tuner = LaneTuner(outputs.size, calibrate)
+        LiveStats.out.begin()
         val readerDone = AtomicBoolean(false)
 
         fun fail(t: Throwable) {
@@ -210,6 +211,7 @@ object StripePipe {
             var total = 0L
             for (i in outputs.indices) total += carried.get(i)
             if (!readerDone.get()) tuner.sample(total)
+            LiveStats.out.report(carried, minOf(tuner.active, outputs.size), minOf(tuner.chunkLimit, chunkSize))
             if (cancel.cancelled) {
                 fail(CancelledException())
             }
@@ -223,6 +225,9 @@ object StripePipe {
             }
         }
         failure.get()?.let { throw it }
+        var through = 0L
+        for (i in outputs.indices) through += carried.get(i)
+        LiveStats.out.finish(through)
         cancel.throwIfCancelled()
         return LongArray(outputs.size) { carried.get(it) }
     }
@@ -414,6 +419,7 @@ class StripeReader(
                 }
                 publish(offset, length, buffer)
                 carried.addAndGet(index, length.toLong())
+                LiveStats.incoming.report(carried, -1, length)
             }
             lock.withLock {
                 finishedReaders++

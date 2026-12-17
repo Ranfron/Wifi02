@@ -414,4 +414,27 @@
     <string name="chat_delete_both">Dono ke liye hatayein</string>
     <string name="chat_clear">Chat saaf karein</string>
     <string name="chat_need_connection">Pehle us phone se judein.</string>
+    <string name="chat_list">Chats</string>
+    <string name="chat_new">%1$s ka naya message. Chat kholein.</string>
+    <string name="item_resume">Resume karein</string>
+    <string name="item_cancel">File cancel karein</string>
+    <string name="item_close">Band karein</string>
+    <string name="live_lanes">%2$d me se %1$d connection</string>
+    <string name="live_idle">16 MB ya badi file chalte samay live speed dikhegi.</string>
+    <string name="live_eta">Bacha samay %1$s</string>
+    <string name="live_reports">Pichhli badi files:</string>
+    <string name="live_slow_band">2.4 GHz dheema hai. 5 GHz kaafi tez hai.</string>
+    <string name="home_connected">Jud gaya</string>
+    <string name="home_connecting">Jud raha hai…</string>
+    <string name="home_offline">Juda nahi hai</string>
+    <string name="home_this_phone">Yeh phone</string>
+    <string name="home_no_phone">koi phone nahi</string>
+    <string name="home_open">Transfer screen kholne ke liye dabayein</string>
+    <string name="home_offline_hint">Neeche ki chats aur files bina connection khulti hain.</string>
+    <string name="home_history">History</string>
+    <string name="home_paired">Jude phone</string>
+    <string name="home_recent_chats">Haal ki chats</string>
+    <string name="home_recent_files">Haal ki files</string>
+    <string name="home_empty">Abhi kuch nahi. Neeche QR code se jodein.</string>
+    <string name="home_last_speed">Pichhli badi file: %1$s</string>
 </resources>

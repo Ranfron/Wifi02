@@ -1170,17 +1170,8 @@ class TransferHub(
             return
         }
         ChatStore.add(app, ChatStore.Msg("in$id-${System.currentTimeMillis()}", sessionPeerKey, false, text, System.currentTimeMillis(), true))
-        updateItem(id) { it.copy(preview = TextShare.snippet(text)) }
-        if (Settings.autoCopyText(app)) {
-            main.post { copyToClipboard(text) }
-            postMessage(
-                app.getString(
-                    if (TextShare.kindOf(text) == TextShare.Kind.LINK) R.string.msg_link_copied else R.string.msg_text_copied
-                )
-            )
-        } else {
-            postMessage(app.getString(R.string.msg_text_received))
-        }
+        mutableState.update { s -> s.copy(items = s.items.filter { it.id != id }) }
+        postMessage(app.getString(R.string.chat_new, sessionPeer?.toString().orEmpty()))
     }
 
     /** Stops what this phone is sending. Unfinished files stay resumable on both phones. */
@@ -1201,6 +1192,32 @@ class TransferHub(
         if (item.direction != Direction.OUT || item.state != FileState.QUEUED) return
         val ref = synchronized(lock) { refsById[id] } ?: return
         SkippedSends.add(ref.source)
+        updateItem(id) { it.copy(state = FileState.CANCELLED, message = app.getString(R.string.msg_cancelled)) }
+    }
+
+    /** Sends the messages that were typed while this phone was away. */
+    private val chatFlush = Runnable {
+        val peer = chatPeer
+        if (peer.isNotEmpty()) {
+            val waiting = ChatStore.all(app).filter { it.peer == peer && it.out && !it.sent && ChatStore.fileOf(it.text) == null }
+            if (waiting.isNotEmpty()) {
+                ChatStore.edit(app) { it.removeAll(waiting.toSet()) }
+                waiting.forEach { sendText(it.text) }
+            }
+        }
+    }
+
+    fun resumeItem(id: Long) {
+        val ref = synchronized(lock) { refsById[id] } ?: return
+        resume(ref.source.key)
+    }
+
+    /** Gives up on a file: it will not be sent again by itself. */
+    fun cancelItem(id: Long) {
+        val item = mutableState.value.items.firstOrNull { it.id == id } ?: return
+        val ref = synchronized(lock) { refsById[id] } ?: return
+        if (item.state == FileState.ACTIVE) cancelOut()
+        clean(ref.source.key)
         updateItem(id) { it.copy(state = FileState.CANCELLED, message = app.getString(R.string.msg_cancelled)) }
     }
 
@@ -1414,7 +1431,7 @@ class TransferHub(
         }
         if (ref.uri == TEXT_URI && state == FileState.DONE) {
             ChatStore.markSent(app, ref.source.key)
-            mutableState.update { s -> s.copy(items = s.items.filterNot { it.id == id && it.preview?.startsWith("::wfp-") == true }) }
+            mutableState.update { s -> s.copy(items = s.items.filterNot { it.id == id }) }
         }
         val peer = sessionPeer ?: ""
         worker.execute {
@@ -1931,6 +1948,9 @@ class TransferHub(
                     val peer = peerName?.takeIf { it.isNotBlank() } ?: app.getString(R.string.unknown_device)
                     sessionPeer = peer
                     sessionPeerKey = Outbox.peerKey(peerId, peer)
+                    ChatStore.setName(app, sessionPeerKey, peer.toString())
+                    main.removeCallbacks(chatFlush)
+                    main.postDelayed(chatFlush, 1_500)
                     wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
                     // on the host the link says which token the guest used; on the guest side it is the one it sent
                     rememberPeer(peerId, peer, link?.takeIf { hostSide }?.lastAcceptedToken)
@@ -1959,6 +1979,7 @@ class TransferHub(
                     sessionPeerKey = ""
                     wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
                     if (wasConnected && !cancelOutRequested && !cancelInRequested) {
+                        wifip2p.ui.app.transfer.LaneTuner.stumble()
                         postMessage(app.getString(R.string.msg_connection_ended))
                     }
                 }
@@ -2033,9 +2054,9 @@ class TransferHub(
                 if (seconds >= SUMMARY_MIN_SECONDS && bytes >= SUMMARY_MIN_BYTES) {
                     val speed = Formatters.speed((bytes / seconds).toLong())
                     Diag.log("BATCH", "sent $done/${batchItems.size} files, $bytes bytes in ${"%.1f".format(seconds)} s = $speed")
-                    postMessage(app.getString(R.string.msg_sent_summary_speed, done, batchItems.size, Formatters.size(bytes), speed))
+                    if (bytes >= 4096) postMessage(app.getString(R.string.msg_sent_summary_speed, done, batchItems.size, Formatters.size(bytes), speed))
                 } else {
-                    postMessage(app.getString(R.string.msg_sent_summary, done, batchItems.size))
+                    if (bytes >= 4096) postMessage(app.getString(R.string.msg_sent_summary, done, batchItems.size))
                 }
             }
         }
@@ -2100,9 +2121,9 @@ class TransferHub(
                 if (seconds >= SUMMARY_MIN_SECONDS && bytes >= SUMMARY_MIN_BYTES) {
                     val speed = Formatters.speed((bytes / seconds).toLong())
                     Diag.log("BATCH", "received $done/${batchItems.size} files, $bytes bytes in ${"%.1f".format(seconds)} s = $speed")
-                    postMessage(app.getString(R.string.msg_received_summary_speed, done, Formatters.size(bytes), speed))
+                    if (bytes >= 4096) postMessage(app.getString(R.string.msg_received_summary_speed, done, Formatters.size(bytes), speed))
                 } else {
-                    postMessage(app.getString(R.string.msg_received_summary, done, batchItems.size))
+                    if (bytes >= 4096) postMessage(app.getString(R.string.msg_received_summary, done, batchItems.size))
                 }
             }
         }

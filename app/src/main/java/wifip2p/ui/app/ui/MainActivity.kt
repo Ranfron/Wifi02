@@ -91,6 +91,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         binding.btnHistory.setOnClickListener { startActivity(Intent(this, HistoryActivity::class.java)) }
+        val board = HomeDashboard(this) {
+            val now = transferHub().state.value
+            open(now.role, lan = now.lan)
+        }
+        dashboard = board
+        (binding.btnHistory.parent as android.view.ViewGroup).addView(board.view, 0, android.view.ViewGroup.LayoutParams(-1, -2))
+        binding.btnHistory.visibility = android.view.View.GONE
         binding.btnSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         binding.btnSetup.setOnClickListener { permissionFlow.ensure() }
 
@@ -108,8 +115,11 @@ class MainActivity : AppCompatActivity() {
         binding.btnLocationSettings.setOnClickListener { SystemChecks.openLocationSettings(this) }
     }
 
+    private var dashboard: HomeDashboard? = null
+
     override fun onResume() {
         super.onResume()
+        dashboard?.start()
         refreshChecks()
         startPulse()
         // what the USB cable is doing, from the moment it is plugged in (no connection needed)
@@ -117,6 +127,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        dashboard?.stop()
         usbMonitor?.stop()
         usbMonitor = null
         stopPulse()

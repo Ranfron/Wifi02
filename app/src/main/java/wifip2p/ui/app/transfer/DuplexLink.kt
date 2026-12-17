@@ -388,7 +388,7 @@ class DuplexLink(
             session.awaitClosed()
             session.awaitIdle(2_000) // let a running batch report why its files were interrupted first
             if (current()) {
-                tell { onChannel(ChannelDirection.SEND, false, peer.deviceName, peer.deviceId, "Connection closed") }
+                tell { onChannel(ChannelDirection.SEND, false, peer.deviceName, peer.deviceId, session.cause?.let { "Connection closed ($it)" } ?: "Connection closed") }
             }
         } catch (t: Throwable) {
             if (current()) {

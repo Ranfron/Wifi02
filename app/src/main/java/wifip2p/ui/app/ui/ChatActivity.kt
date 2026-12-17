@@ -60,10 +60,13 @@ class ChatActivity : AppCompatActivity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     /** The connected phone, or else the one of the newest message. */
-    private fun peer() = hub.chatPeer.ifEmpty { ChatStore.all(this).lastOrNull()?.peer.orEmpty() }
+    private var chosen: String? = null
+
+    private fun peer() = chosen ?: hub.chatPeer.ifEmpty { ChatStore.all(this).lastOrNull()?.peer.orEmpty() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        chosen = intent.getStringExtra("peer")
         title = getString(R.string.chat_title)
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll = ScrollView(this).apply { addView(column) }
@@ -76,8 +79,15 @@ class ChatActivity : AppCompatActivity() {
             setOnClickListener {
                 val text = input.text.toString().trim()
                 if (text.isEmpty()) return@setOnClickListener
-                if (hub.chatPeer.isEmpty()) {
-                    offline()
+                if (hub.chatPeer.isEmpty() || hub.chatPeer != peer()) {
+                    val who = peer()
+                    if (who.isEmpty()) {
+                        offline()
+                    } else {
+                        // shown with a waiting mark and sent when that phone connects again
+                        ChatStore.add(context, ChatStore.Msg("wait${System.currentTimeMillis()}", who, true, text, System.currentTimeMillis(), false))
+                        input.text.clear()
+                    }
                 } else {
                     hub.sendText(text)
                     input.text.clear()
@@ -86,7 +96,7 @@ class ChatActivity : AppCompatActivity() {
         }
         val attach = Button(this).apply {
             text = "\ud83d\udcce"
-            setOnClickListener { if (hub.chatPeer.isEmpty()) offline() else picker.launch(arrayOf("*/*")) }
+            setOnClickListener { if (hub.chatPeer.isEmpty() || hub.chatPeer != peer()) offline() else picker.launch(arrayOf("*/*")) }
         }
         val bar = LinearLayout(this).apply {
             addView(attach, LinearLayout.LayoutParams(dp(56), -2))
@@ -101,7 +111,13 @@ class ChatActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            addView(clear, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+            addView(LinearLayout(context).apply {
+                addView(Button(context).apply {
+                    setText(R.string.chat_list)
+                    setOnClickListener { choose() }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(clear)
+            })
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(bar)
         })
@@ -118,8 +134,21 @@ class ChatActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    /** Every phone there are messages with; readable without any connection. */
+    private fun choose() {
+        val last = ChatStore.all(this).associateBy { it.peer }.values.sortedByDescending { it.time }
+        val rows = last.map {
+            ChatStore.name(this, it.peer) + "\n" + (ChatStore.fileOf(it.text)?.first ?: it.text).take(40)
+        }
+        AlertDialog.Builder(this).setTitle(R.string.chat_list).setItems(rows.toTypedArray()) { _, i ->
+            chosen = last[i].peer
+            show()
+        }.show()
+    }
+
     private fun show() {
         val who = peer()
+        title = if (who.isEmpty()) getString(R.string.chat_title) else ChatStore.name(this, who)
         val time = android.text.format.DateFormat.getTimeFormat(this)
         column.removeAllViews()
         for (m in ChatStore.all(this).filter { it.peer == who }) {

@@ -49,6 +49,11 @@ class LaneTuner(private val count: Int, private val calibrate: Boolean) {
     private fun best(): Int = tested().maxByOrNull { memory.rates[it] } ?: -1
 
     private fun next() {
+        if (off) {
+            test = -1
+            using = -1
+            return
+        }
         val untested = PLAN.indices.firstOrNull { PLAN[it].first <= count && memory.rates[it] == 0.0 }
         val again = tested().sortedByDescending { memory.rates[it] }.take(2).firstOrNull { it !in memory.confirmed }
         test = if (calibrate) untested ?: again ?: -1 else -1
@@ -120,6 +125,16 @@ class LaneTuner(private val count: Int, private val calibrate: Boolean) {
         const val BIG_FILE = 512L * 1024 * 1024
 
         private val memories = HashMap<String, Memory>()
+
+        @Volatile
+        private var off = false
+
+        /** A link dropped while tuning was at work: send the plain way until the app is restarted. */
+        fun stumble() {
+            if (status.isEmpty()) return
+            off = true
+            status = "Auto tuning off (link dropped)"
+        }
 
         /** The phone being sent to; each one is learned on its own. */
         @Volatile

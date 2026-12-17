@@ -77,6 +77,9 @@ class SenderSession(
     @Volatile
     private var closeReason: String? = null
 
+    /** Why the connection ended, when more is known than "closed". */
+    val cause: String? get() = closeReason
+
     val isClosed: Boolean
         get() = closed.get()
 
@@ -146,7 +149,8 @@ class SenderSession(
                         inbox.put(frame)
                     }
                 }
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                if (!closed.get() && closeReason == null && t !is java.io.EOFException) closeReason = "while reading: $t"
                 // connection closed or broken - reported through the CLOSED marker below
             } finally {
                 inbox.offer(CLOSED)
@@ -521,7 +525,7 @@ class SenderSession(
             val failed = tally.failed
             val unfinished = sources.size - index + pending.size
             if (t !is RejectedException) {
-                close() // the byte stream may be in the middle of a file - it cannot be reused
+                closeBecause("while sending: $t") // the byte stream may be in the middle of a file
             }
             return if (cancelled) {
                 BatchResult(done, failed, unfinished, message)

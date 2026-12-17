@@ -429,4 +429,27 @@
     <string name="chat_delete_both">Delete for both</string>
     <string name="chat_clear">Clear chat</string>
     <string name="chat_need_connection">Connect to that phone first.</string>
+    <string name="chat_list">Chats</string>
+    <string name="chat_new">New message from %1$s. Open Chat.</string>
+    <string name="item_resume">Resume</string>
+    <string name="item_cancel">Cancel file</string>
+    <string name="item_close">Close</string>
+    <string name="live_lanes">%1$d of %2$d connections</string>
+    <string name="live_idle">Live speed shows while a file of 16 MB or more moves.</string>
+    <string name="live_eta">Time left %1$s</string>
+    <string name="live_reports">Last big files:</string>
+    <string name="live_slow_band">2.4 GHz is slow. 5 GHz is much faster.</string>
+    <string name="home_connected">Connected</string>
+    <string name="home_connecting">Connecting…</string>
+    <string name="home_offline">Not connected</string>
+    <string name="home_this_phone">This phone</string>
+    <string name="home_no_phone">no phone</string>
+    <string name="home_open">Tap to open the transfer screen</string>
+    <string name="home_offline_hint">Chats and files below open without a connection.</string>
+    <string name="home_history">History</string>
+    <string name="home_paired">Paired</string>
+    <string name="home_recent_chats">Recent chats</string>
+    <string name="home_recent_files">Recent files</string>
+    <string name="home_empty">Nothing yet. Connect with a QR code below.</string>
+    <string name="home_last_speed">Last big file: %1$s</string>
 </resources>

@@ -191,12 +191,18 @@ class SessionActivity : AppCompatActivity() {
         // with the files, so a big font or a small screen can never squeeze the list or make blocks overlap.
         binding.rvTransfers.layoutManager = LinearLayoutManager(this)
         transferAdapter.onHold = { item ->
-            if (item.direction == wifip2p.ui.app.hub.Direction.OUT && item.state == wifip2p.ui.app.transfer.FileState.QUEUED) {
-                android.app.AlertDialog.Builder(this)
-                    .setMessage(item.name)
-                    .setPositiveButton(R.string.remove_from_queue) { _, _ -> hub.cancelQueued(item.id) }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
+            val state = item.state
+            if (item.direction == wifip2p.ui.app.hub.Direction.OUT && state != wifip2p.ui.app.transfer.FileState.DONE) {
+                val dialog = android.app.AlertDialog.Builder(this).setTitle(item.name)
+                if (state == wifip2p.ui.app.transfer.FileState.QUEUED) {
+                    dialog.setPositiveButton(R.string.remove_from_queue) { _, _ -> hub.cancelQueued(item.id) }
+                } else {
+                    if (state != wifip2p.ui.app.transfer.FileState.ACTIVE) {
+                        dialog.setPositiveButton(R.string.item_resume) { _, _ -> hub.resumeItem(item.id) }
+                    }
+                    dialog.setNegativeButton(R.string.item_cancel) { _, _ -> hub.cancelItem(item.id) }
+                }
+                dialog.setNeutralButton(R.string.item_close, null).show()
             }
         }
         binding.rvTransfers.adapter = ConcatAdapter(StaticViewAdapter(binding.llHeader), transferAdapter)
@@ -251,7 +257,78 @@ class SessionActivity : AppCompatActivity() {
     /** The phone picked by name in the Share sheet; joined as soon as it shows up nearby. */
     private var wantedPhone: String? = null
 
+    private var livePanel: android.widget.TextView? = null
+
+    /** Redraws the live panel twice a second, whether or not anything else changes. */
+    private val liveTick = object : Runnable {
+        override fun run() {
+            val panel = livePanel ?: return
+            panel.text = liveText()
+            panel.postDelayed(this, 500)
+        }
+    }
+
+    private fun band(mhz: Int) = if (mhz >= 5925) "6 GHz" else if (mhz >= 4900) "5 GHz" else "2.4 GHz"
+
+    private fun liveText(): String {
+        val state = hub.state.value
+        val path = when {
+            state.usb == wifip2p.ui.app.hub.UsbState.NETWORK -> "USB"
+            state.lan -> "Wi-Fi / Hotspot"
+            else -> "Wi-Fi Direct"
+        }
+        val text = StringBuilder(path)
+        @Suppress("DEPRECATION")
+        val wifi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)?.connectionInfo
+        val host = state.role == wifip2p.ui.app.hub.Role.HOST
+        var mhz = 0
+        val link = state.link
+        if (link != null) {
+            mhz = link.frequencyMhz
+            text.append(" \u00b7 ${band(mhz)} \u00b7 ${link.linkSpeedMbps} Mbps \u00b7 ${link.rssiDbm} dBm")
+        } else if (!state.lan && !host && wifi != null && wifi.frequency > 0 && wifi.ssid.contains("DIRECT-")) {
+            mhz = wifi.frequency
+            text.append(" \u00b7 ${band(mhz)} \u00b7 ${wifi.linkSpeed} Mbps \u00b7 ${wifi.rssi} dBm")
+        } else if (!state.lan && host && state.phase == Phase.CONNECTED) {
+            mhz = if (state.fiveGhz) 5000 else 2400
+            text.append(" \u00b7 ${band(mhz)}")
+        }
+        if (mhz in 1..2999) text.append("\n").append(getString(R.string.live_slow_band))
+        var moving = false
+        for ((arrow, meter) in listOf("\u2b06" to wifip2p.ui.app.transfer.LiveStats.out, "\u2b07" to wifip2p.ui.app.transfer.LiveStats.incoming)) {
+            val rates = meter.rates
+            if (!meter.fresh || rates.isEmpty()) continue
+            moving = true
+            text.append("\n").append(arrow).append(String.format(java.util.Locale.US, " %.1f MB/s", rates.sum()))
+            if (meter.chunkKb > 0) {
+                text.append(" \u00b7 ").append(getString(R.string.live_lanes, meter.active, rates.size)).append(" \u00b7 ${meter.chunkKb} KB")
+            }
+            rates.forEachIndexed { i, r ->
+                text.append(if (i == 0) "\n   " else "   ").append(String.format(java.util.Locale.US, "L%d %.1f", i + 1, r))
+            }
+        }
+        val out = wifip2p.ui.app.transfer.LiveStats.out
+        if (out.fresh && out.average > 0) {
+            text.append("\n").append(String.format(java.util.Locale.US, "avg %.1f \u00b7 peak %.1f MB/s", out.average, out.peak))
+            val size = state.items.firstOrNull {
+                it.direction == wifip2p.ui.app.hub.Direction.OUT && it.state == wifip2p.ui.app.transfer.FileState.ACTIVE
+            }?.size ?: 0L
+            if (size > out.done) {
+                val seconds = ((size - out.done) / 1_048_576.0 / out.average).toLong()
+                text.append("\n").append(getString(R.string.live_eta, android.text.format.DateUtils.formatElapsedTime(seconds)))
+            }
+        }
+        if (!moving) text.append("\n").append(getString(R.string.live_idle))
+        val recent = wifip2p.ui.app.transfer.LiveStats.recent()
+        if (recent.isNotEmpty()) text.append("\n").append(getString(R.string.live_reports))
+        for (line in recent) text.append("\n ").append(line)
+        val tuning = wifip2p.ui.app.transfer.LaneTuner.status
+        if (tuning.isNotEmpty()) text.append("\n").append(tuning)
+        return text.toString()
+    }
+
     override fun onPause() {
+        livePanel?.removeCallbacks(liveTick)
         super.onPause()
         ShareTargets.publish(this)
     }
@@ -307,6 +384,19 @@ class SessionActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (livePanel == null) {
+            val panel = android.widget.TextView(this).apply {
+                typeface = android.graphics.Typeface.MONOSPACE
+                textSize = 13f
+                val pad = (12 * resources.displayMetrics.density).toInt()
+                setPadding(pad, pad / 2, pad, pad / 2)
+            }
+            val column = binding.tvTurbo.parent as android.view.ViewGroup
+            column.addView(panel, column.indexOfChild(binding.tvTurbo) + 1)
+            livePanel = panel
+        }
+        wifip2p.ui.app.transfer.LiveStats.sink = { wifip2p.ui.app.util.Diag.log("SPEED", it) }
+        livePanel?.post(liveTick)
         refreshUnfinished()
         if (sessionStarted) {
             lastBannerKey = null
@@ -445,7 +535,7 @@ class SessionActivity : AppCompatActivity() {
         }
         val text = when {
             lanes != null && lanes.usbLanes > 0 -> getString(R.string.turbo_lanes_usb, lanes.lanes, lanes.usbLanes)
-            lanes != null -> getString(R.string.turbo_lanes, lanes.lanes)
+            lanes != null -> getString(R.string.turbo_lanes, wifip2p.ui.app.transfer.LiveStats.out.let { if (it.fresh) it.active else lanes.lanes })
             state.laneReport != null && state.phase == Phase.CONNECTED -> state.laneReport
             else -> usbText
         }
