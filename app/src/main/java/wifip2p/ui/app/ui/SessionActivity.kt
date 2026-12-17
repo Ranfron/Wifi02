@@ -273,7 +273,7 @@ class SessionActivity : AppCompatActivity() {
     private fun liveText(): String {
         val state = hub.state.value
         val path = when {
-            state.usb == wifip2p.ui.app.hub.UsbState.NETWORK -> "USB"
+            state.usb == wifip2p.ui.app.usb.UsbState.NETWORK -> "USB"
             state.lan -> "Wi-Fi / Hotspot"
             else -> "Wi-Fi Direct"
         }
