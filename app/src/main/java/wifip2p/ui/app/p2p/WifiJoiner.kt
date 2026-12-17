@@ -1,22 +1,27 @@
 package wifip2p.ui.app.p2p
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiNetworkSpecifier
+import android.net.wifi.p2p.WifiP2pConfig
+import android.net.wifi.p2p.WifiP2pManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 
 /**
- * Joins the Wi-Fi Direct group of the phone that showed the QR code, as an ordinary Wi-Fi client
- * (SSID + passphrase from the code). Android asks the user once ("Connect to DIRECT-...?"); the
- * other phone does not have to accept anything and there is no device discovery.
+ * Joins the Wi-Fi Direct group of the phone that showed the QR code (SSID + passphrase from the code).
  *
- * The network is only available to this app. While the connection is up the whole process is bound
- * to it, so plain sockets reach the group owner. [leave] undoes everything.
+ * First choice, only while this phone is on no Wi-Fi: join as a Wi-Fi Direct client, with no system
+ * dialog. A phone that is on a Wi-Fi is left to the second way, because sharing the radio between two
+ * channels costs speed. Second way (and fallback): join as an ordinary Wi-Fi network; Android asks
+ * once, and the process is bound to that network. [leave] undoes either.
  */
 @RequiresApi(29)
 class WifiJoiner(context: Context, private val listener: Listener) {
@@ -36,9 +41,91 @@ class WifiJoiner(context: Context, private val listener: Listener) {
     private val main = Handler(Looper.getMainLooper())
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var joined = false
+    private val app = context.applicationContext
+    private var p2p: WifiP2pManager? = null
+    private var channel: WifiP2pManager.Channel? = null
+
+    /** Goes up on every [leave], so late callbacks of an old attempt are ignored. */
+    private var attempt = 0
 
     fun join(ssid: String, passphrase: String) {
         leave()
+        if (!ssid.startsWith("DIRECT-") || onWifi() || !joinDirect(ssid, passphrase)) {
+            joinWithDialog(ssid, passphrase)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun onWifi(): Boolean = connectivity?.allNetworks?.any {
+        connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    } == true
+
+    /** Returns false if Wi-Fi Direct cannot even be asked; otherwise the result arrives later. */
+    @SuppressLint("MissingPermission")
+    private fun joinDirect(ssid: String, passphrase: String): Boolean {
+        val manager = app.getSystemService(WifiP2pManager::class.java) ?: return false
+        val opened = manager.initialize(app, Looper.getMainLooper(), null) ?: return false
+        p2p = manager
+        channel = opened
+        val mine = attempt
+        val deadline = SystemClock.elapsedRealtime() + DIRECT_TIMEOUT_MS
+        var misses = 0
+
+        fun giveUp() {
+            if (mine != attempt) return
+            leave()
+            joinWithDialog(ssid, passphrase)
+        }
+
+        fun watch() {
+            if (mine != attempt) return
+            manager.requestConnectionInfo(opened) { info ->
+                if (mine != attempt) return@requestConnectionInfo
+                val client = info != null && info.groupFormed && !info.isGroupOwner && info.groupOwnerAddress != null
+                if (client) {
+                    misses = 0
+                    if (!joined) {
+                        joined = true
+                        listener.onJoined()
+                    }
+                } else if (joined && ++misses >= 3) {
+                    joined = false
+                    listener.onLost()
+                    return@requestConnectionInfo
+                } else if (!joined && SystemClock.elapsedRealtime() > deadline) {
+                    giveUp()
+                    return@requestConnectionInfo
+                }
+                main.postDelayed({ watch() }, if (joined) WATCH_MS else POLL_MS)
+            }
+        }
+
+        fun connect(tries: Int) {
+            if (mine != attempt) return
+            try {
+                val config = WifiP2pConfig.Builder()
+                    .setNetworkName(ssid)
+                    .setPassphrase(passphrase)
+                    .enablePersistentMode(false)
+                    .build()
+                manager.connect(opened, config, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() = watch()
+
+                    override fun onFailure(reason: Int) {
+                        if (tries < 3) main.postDelayed({ connect(tries + 1) }, RETRY_MS) else giveUp()
+                    }
+                })
+            } catch (_: RuntimeException) {
+                // missing permission or a name this phone's Android does not accept
+                main.post { giveUp() }
+            }
+        }
+
+        connect(1)
+        return true
+    }
+
+    private fun joinWithDialog(ssid: String, passphrase: String) {
         val manager = connectivity
         if (manager == null) {
             listener.onJoinFailed()
@@ -84,6 +171,20 @@ class WifiJoiner(context: Context, private val listener: Listener) {
 
     /** Disconnects from the group and gives the phone's normal Wi-Fi connection back. */
     fun leave() {
+        attempt++
+        main.removeCallbacksAndMessages(null)
+        val direct = p2p
+        val opened = channel
+        p2p = null
+        channel = null
+        if (direct != null && opened != null) {
+            try {
+                direct.cancelConnect(opened, null)
+                direct.removeGroup(opened, null)
+                if (Build.VERSION.SDK_INT >= 27) opened.close()
+            } catch (_: RuntimeException) {
+            }
+        }
         val manager = connectivity
         val networkCallback = callback
         callback = null
@@ -103,5 +204,9 @@ class WifiJoiner(context: Context, private val listener: Listener) {
 
     private companion object {
         const val JOIN_TIMEOUT_MS = 45_000
+        const val DIRECT_TIMEOUT_MS = 8_000L
+        const val POLL_MS = 300L
+        const val WATCH_MS = 2_000L
+        const val RETRY_MS = 700L
     }
 }

@@ -389,8 +389,8 @@
     <string name="settings_save_folder_default">Default use karein</string>
     <string name="save_folder_default">Downloads/WifiP2P</string>
     <string name="msg_save_folder_bad">Is folder me files save nahi ho sakti. Dusra folder chunein.</string>
-    <string name="settings_strip_location">Photo bina location ke bhejein</string>
-    <string name="settings_strip_location_hint">Bhejte samay photo se wo jagah hata di jati hai jahan wo khinchi thi. Photo ka size aur speed wahi rehti hai; date, orientation aur camera rehte hain. Sirf photo (JPEG).</string>
+    <string name="settings_strip_location">Photo aur video bina location ke bhejein</string>
+    <string name="settings_strip_location_hint">Bhejte waqt lene ki jagah hata di jaati hai. Size aur speed wahi rehti hai. Sirf JPEG/HEIC photo aur MP4/MOV video.</string>
     <string name="settings_diag">Diagnostics</string>
     <string name="settings_diag_hint">Transfer slow raha ya fail hua ho to ye log app banane wale ko bhejein. Isme connection events aur speed hain, koi file ya photo nahi.</string>
     <string name="settings_diag_share">Diagnostics bhejein</string>
@@ -398,4 +398,20 @@
     <string name="msg_received_summary_speed">%1$d mili · %2$s · average %3$s</string>
     <string name="settings_auto_join">Paas ke yaad rakhe phone se apne-aap connect hon</string>
     <string name="settings_auto_join_hint">Is network par jab theek ek yaad rakha phone intezaar kar raha ho, to bina tap ke us se jud jayein.</string>
+    <string name="install_split_failed">App install nahi ho saka. Check karein ki uski saari files aa gayi hain.</string>
+    <string name="search_history">File ke naam se khojein</string>
+    <string name="rejoin_paired">Juda hua phone</string>
+    <string name="rejoin_none">Abhi koi juda hua phone nahi hai. Ek baar QR code se jodein.</string>
+    <string name="remove_from_queue">Queue se hatayein</string>
+    <string name="battery_settings">Battery setting (background rok hatayein)</string>
+    <string name="send_again">Pichhli files phir bhejein</string>
+    <string name="nothing_to_resend">Pehle kuch files chunein.</string>
+    <string name="chat_title">Chat</string>
+    <string name="chat_hint">Message likhein</string>
+    <string name="chat_send">Bhejein</string>
+    <string name="chat_copy">Copy karein</string>
+    <string name="chat_delete_me">Mere liye hatayein</string>
+    <string name="chat_delete_both">Dono ke liye hatayein</string>
+    <string name="chat_clear">Chat saaf karein</string>
+    <string name="chat_need_connection">Pehle us phone se judein.</string>
 </resources>

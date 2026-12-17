@@ -6,6 +6,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 class Chunk(capacity: Int) {
+    /** Most bytes a producer should put in this time. */
+    @JvmField var limit: Int = Int.MAX_VALUE
     @JvmField
     val data = ByteArray(capacity)
 

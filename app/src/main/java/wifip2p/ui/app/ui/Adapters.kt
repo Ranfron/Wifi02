@@ -78,6 +78,9 @@ class TransferAdapter(
     private val onOpen: (TransferItem) -> Unit
 ) : ListAdapter<TransferItem, TransferAdapter.Holder>(TRANSFER_DIFF) {
 
+    /** Long press on a row. */
+    var onHold: ((TransferItem) -> Unit)? = null
+
     class Holder(val binding: ItemTransferBinding) : RecyclerView.ViewHolder(binding.root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -88,6 +91,10 @@ class TransferAdapter(
         val item = getItem(position)
         val binding = holder.binding
         val context = binding.root.context
+        binding.root.setOnLongClickListener {
+            onHold?.invoke(item)
+            true
+        }
         val outgoing = item.direction == Direction.OUT
         val size = Formatters.size(item.size)
 

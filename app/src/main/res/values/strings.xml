@@ -404,8 +404,8 @@
     <string name="settings_save_folder_default">Use default</string>
     <string name="save_folder_default">Downloads/WifiP2P</string>
     <string name="msg_save_folder_bad">Files cannot be saved in that folder. Choose another one.</string>
-    <string name="settings_strip_location">Send photos without their location</string>
-    <string name="settings_strip_location_hint">The place a photo was taken is removed while it is sent. The photo keeps its size and speed; date, orientation and camera stay. Photos (JPEG) only.</string>
+    <string name="settings_strip_location">Send photos and videos without their location</string>
+    <string name="settings_strip_location_hint">The place where it was taken is removed while sending. Size and speed stay the same. JPEG/HEIC photos and MP4/MOV videos only.</string>
     <string name="settings_diag">Diagnostics</string>
     <string name="settings_diag_hint">If a transfer was slow or failed, share this log with the person who builds the app. It holds connection events and speeds, no files and no photos.</string>
     <string name="settings_diag_share">Share diagnostics</string>
@@ -413,4 +413,20 @@
     <string name="msg_received_summary_speed">Received %1$d · %2$s · %3$s on average</string>
     <string name="settings_auto_join">Connect to a nearby remembered phone by itself</string>
     <string name="settings_auto_join_hint">When exactly one remembered phone is waiting on this network, join it without a tap.</string>
+    <string name="install_split_failed">Could not install the app. Check that all its files have arrived.</string>
+    <string name="search_history">Search by file name</string>
+    <string name="rejoin_paired">Paired phone</string>
+    <string name="rejoin_none">No paired phone yet. Connect once with the QR code.</string>
+    <string name="remove_from_queue">Remove from queue</string>
+    <string name="battery_settings">Battery settings (stop background limits)</string>
+    <string name="send_again">Send last files again</string>
+    <string name="nothing_to_resend">Pick some files first.</string>
+    <string name="chat_title">Chat</string>
+    <string name="chat_hint">Type a message</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_copy">Copy</string>
+    <string name="chat_delete_me">Delete for me</string>
+    <string name="chat_delete_both">Delete for both</string>
+    <string name="chat_clear">Clear chat</string>
+    <string name="chat_need_connection">Connect to that phone first.</string>
 </resources>

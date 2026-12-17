@@ -405,8 +405,8 @@
     <string name="settings_save_folder_default">डिफ़ॉल्ट इस्तेमाल करें</string>
     <string name="save_folder_default">Downloads/WifiP2P</string>
     <string name="msg_save_folder_bad">इस फ़ोल्डर में फ़ाइलें सेव नहीं हो सकतीं। दूसरा फ़ोल्डर चुनें।</string>
-    <string name="settings_strip_location">फ़ोटो बिना लोकेशन के भेजें</string>
-    <string name="settings_strip_location_hint">भेजते समय फ़ोटो से वह जगह हटा दी जाती है जहाँ वह खींची गई थी। फ़ोटो का साइज़ और स्पीड वही रहती है; तारीख, ओरिएंटेशन और कैमरा रहते हैं। सिर्फ़ फ़ोटो (JPEG)।</string>
+    <string name="settings_strip_location">फ़ोटो और वीडियो लोकेशन के बिना भेजें</string>
+    <string name="settings_strip_location_hint">भेजते समय लेने की जगह हटा दी जाती है। साइज़ और स्पीड वही रहती है। सिर्फ़ JPEG/HEIC फ़ोटो और MP4/MOV वीडियो।</string>
     <string name="settings_diag">डायग्नोस्टिक्स</string>
     <string name="settings_diag_hint">ट्रांसफ़र धीमा रहा या फ़ेल हुआ हो तो यह लॉग ऐप बनाने वाले को भेजें। इसमें कनेक्शन की घटनाएँ और स्पीड हैं, कोई फ़ाइल या फ़ोटो नहीं।</string>
     <string name="settings_diag_share">डायग्नोस्टिक्स भेजें</string>
@@ -414,4 +414,20 @@
     <string name="msg_received_summary_speed">%1$d मिलीं · %2$s · औसत %3$s</string>
     <string name="settings_auto_join">पास के याद रखे फ़ोन से अपने-आप कनेक्ट हों</string>
     <string name="settings_auto_join_hint">इस नेटवर्क पर जब ठीक एक याद रखा फ़ोन इंतज़ार कर रहा हो, तो बिना टैप के उससे जुड़ जाएँ।</string>
+    <string name="install_split_failed">ऐप इंस्टॉल नहीं हो सका। जाँचें कि उसकी सभी फ़ाइलें आ गई हैं।</string>
+    <string name="search_history">फ़ाइल के नाम से खोजें</string>
+    <string name="rejoin_paired">जुड़ा हुआ फ़ोन</string>
+    <string name="rejoin_none">अभी कोई जुड़ा हुआ फ़ोन नहीं है। एक बार QR कोड से जोड़ें।</string>
+    <string name="remove_from_queue">कतार से हटाएँ</string>
+    <string name="battery_settings">बैटरी सेटिंग (बैकग्राउंड रोक हटाएँ)</string>
+    <string name="send_again">पिछली फ़ाइलें फिर भेजें</string>
+    <string name="nothing_to_resend">पहले कुछ फ़ाइलें चुनें।</string>
+    <string name="chat_title">चैट</string>
+    <string name="chat_hint">संदेश लिखें</string>
+    <string name="chat_send">भेजें</string>
+    <string name="chat_copy">कॉपी करें</string>
+    <string name="chat_delete_me">मेरे लिए हटाएँ</string>
+    <string name="chat_delete_both">दोनों के लिए हटाएँ</string>
+    <string name="chat_clear">चैट साफ़ करें</string>
+    <string name="chat_need_connection">पहले उस फ़ोन से जुड़ें।</string>
 </resources>

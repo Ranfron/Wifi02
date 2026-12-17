@@ -220,6 +220,9 @@ class P2pController(context: Context, private val listener: Listener) {
      * Builds a group on [band]: the old group is removed first and the answer comes after the new group exists (or
      * failed). Android 10+ gets the band set explicitly; older systems choose it themselves and report AUTO.
      */
+    /** Set to host the group a paired phone already knows; null gives a new random group. */
+    var fixedNetwork: Pair<String, String>? = null
+
     fun createGroup(band: Band, onDone: (GroupResult) -> Unit) {
         removeGroupIfAny { removed ->
             main.postDelayed({
@@ -371,7 +374,7 @@ class P2pController(context: Context, private val listener: Listener) {
             onDone(GroupResult(false, null, NO_FIVE_GHZ))
             return
         }
-        val explicit = Build.VERSION.SDK_INT >= 29 && band != Band.AUTO
+        val explicit = Build.VERSION.SDK_INT >= 29 && (band != Band.AUTO || fixedNetwork != null)
         val config = if (explicit) {
             try {
                 buildGroupConfig(band)
@@ -432,12 +435,14 @@ class P2pController(context: Context, private val listener: Listener) {
         }
         val operatingBand = if (band == Band.FIVE_GHZ) {
             WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+        } else if (band == Band.AUTO) {
+            WifiP2pConfig.GROUP_OWNER_BAND_AUTO
         } else {
             WifiP2pConfig.GROUP_OWNER_BAND_2GHZ
         }
         return WifiP2pConfig.Builder()
-            .setNetworkName("DIRECT-" + token(2) + "-WifiP2P-" + token(4))
-            .setPassphrase(token(12))
+            .setNetworkName(fixedNetwork?.first ?: ("DIRECT-" + token(2) + "-WifiP2P-" + token(4)))
+            .setPassphrase(fixedNetwork?.second ?: token(12))
             .enablePersistentMode(false)
             .setGroupOperatingBand(operatingBand)
             .build()

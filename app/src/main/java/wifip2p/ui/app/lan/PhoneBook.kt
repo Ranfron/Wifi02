@@ -149,20 +149,34 @@ object TrustedAuth {
 
     /** What a guest sends instead of the QR token: `t` + its short id + a proof of the secret (23 characters). */
     fun token(secret: ByteArray, myDeviceId: String, nowMillis: Long): String =
-        PREFIX + shortId(myDeviceId) + proof(secret, nowMillis / WINDOW_MS)
+        run {
+            val nonce = toHex(ByteArray(4).also { java.security.SecureRandom().nextBytes(it) })
+            PREFIX + shortId(myDeviceId) + nonce + proof(secret, nowMillis / WINDOW_MS, nonce)
+        }
+
+    private val used = HashMap<String, Long>()
+
+    /** Like [verify], but every proof opens the door only once, so a recorded one is worthless. */
+    @Synchronized
+    fun verifyOnce(token: String, book: PhoneBook, nowMillis: Long): PhoneBook.Phone? {
+        used.values.removeAll { nowMillis - it > 5 * WINDOW_MS }
+        if (token in used) return null
+        return verify(token, book, nowMillis)?.also { used[token] = nowMillis }
+    }
 
     /** The remembered phone that [token] proves to be, or null. */
     fun verify(token: String, book: PhoneBook, nowMillis: Long): PhoneBook.Phone? {
-        if (!token.startsWith(PREFIX) || token.length != 1 + 8 + PROOF_CHARS) {
+        if (!token.startsWith(PREFIX) || token.length != 1 + 8 + 8 + PROOF_CHARS) {
             return null
         }
         val short = token.substring(1, 9)
-        val given = token.substring(9)
+        val nonce = token.substring(9, 17)
+        val given = token.substring(17)
         val window = nowMillis / WINDOW_MS
         for (phone in book.findByShort(short)) {
             val secret = phone.secret
             for (w in longArrayOf(window, window - 1, window + 1)) {
-                if (MessageDigest.isEqual(proof(secret, w).toByteArray(), given.toByteArray())) {
+                if (MessageDigest.isEqual(proof(secret, w, nonce).toByteArray(), given.toByteArray())) {
                     return phone
                 }
             }
@@ -170,8 +184,8 @@ object TrustedAuth {
         return null
     }
 
-    private fun proof(secret: ByteArray, window: Long): String =
-        toHex(hmac(secret, "wifip2p-auth-v1|$window")).substring(0, PROOF_CHARS)
+    private fun proof(secret: ByteArray, window: Long, nonce: String): String =
+        toHex(hmac(secret, "wifip2p-auth-v2|$window|$nonce")).substring(0, PROOF_CHARS)
 
     private fun hmac(key: ByteArray, text: String): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")

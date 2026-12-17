@@ -41,6 +41,7 @@ class HistoryActivity : AppCompatActivity() {
     private lateinit var binding: ActivityHistoryBinding
     private var records: TransferHub.Records? = null
     private var showUnfinished = true
+    private var query = ""
 
     private val adapter = RecordAdapter(
         onPrimary = { row -> onAction(row, primary = true) },
@@ -56,6 +57,20 @@ class HistoryActivity : AppCompatActivity() {
         binding.toolbar.setNavigationOnClickListener { finish() }
         binding.rvRecords.layoutManager = LinearLayoutManager(this)
         binding.rvRecords.adapter = adapter
+        val search = android.widget.EditText(this).apply {
+            setHint(R.string.search_history)
+            setSingleLine()
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    query = s?.toString()?.trim().orEmpty()
+                    render()
+                }
+            })
+        }
+        val column = binding.root as android.view.ViewGroup
+        column.addView(search, column.indexOfChild(binding.toggleTabs) + 1, android.widget.LinearLayout.LayoutParams(-1, -2))
         binding.btnTabUnfinished.setOnClickListener {
             showUnfinished = true
             render()
@@ -98,8 +113,9 @@ class HistoryActivity : AppCompatActivity() {
         } else {
             current.history.map { RecordRows.history(this, it) }
         }
-        adapter.submitList(rows)
-        binding.tvEmpty.show(rows.isEmpty())
+        val found = rows.filter { it.title.contains(query, true) || it.name.contains(query, true) }
+        adapter.submitList(found)
+        binding.tvEmpty.show(found.isEmpty())
         binding.tvEmpty.setText(if (showUnfinished) R.string.unfinished_empty else R.string.history_empty)
     }
 

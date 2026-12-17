@@ -407,6 +407,7 @@ object FileOpener {
 
     /** Opens a received file in a suitable app. Returns false when nothing can show it. */
     fun open(context: Context, location: String, name: String): Boolean {
+        if (SplitInstaller.install(context, location, name)) return true
         val uri = resolve(context, location) ?: return false
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, guessMimeType(name))

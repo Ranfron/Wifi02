@@ -90,7 +90,7 @@ object LocationPrivacy {
     }
 
     /** TIFF block of an EXIF segment starts at [tiff]; the segment ends at [end]. Adds a zeroing patch for the GPS IFD. */
-    private fun gpsPatches(b: ByteArray, tiff: Int, end: Int, out: MutableList<Patch>) {
+    internal fun gpsPatches(b: ByteArray, tiff: Int, end: Int, out: MutableList<Patch>) {
         if (tiff + 8 > end) return
         val little = when {
             b[tiff] == 'I'.code.toByte() && b[tiff + 1] == 'I'.code.toByte() -> true
@@ -220,5 +220,11 @@ object LocationPrivacy {
 
     /** [source] as it is, or without the position when [strip] is on and it is a JPEG. */
     fun wrap(source: SendSource, strip: Boolean): SendSource =
-        if (strip && isJpeg(source.name, source.mimeType)) Source(source) else source
+        when {
+            !strip -> source
+            isJpeg(source.name, source.mimeType) -> Source(source)
+            VideoPrivacy.isVideo(source.name, source.mimeType) -> VideoPrivacy.Source(source)
+            VideoPrivacy.isHeic(source.name) -> VideoPrivacy.Source(source, heic = true)
+            else -> source
+        }
 }

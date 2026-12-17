@@ -45,7 +45,7 @@ class TrustedPhonesTest {
         val secret = TrustedAuth.pairSecret("abcdefghjkmnpqrs", alice, bob)
         val hostBook = bookWith(alice to secret) // the host remembers the guest, "alice"
         val token = TrustedAuth.token(secret, alice, now)
-        assertEquals(23, token.length)
+        assertEquals(31, token.length)
         assertEquals(alice, TrustedAuth.verify(token, hostBook, now)?.deviceId)
         // the clocks of two phones differ a little
         assertNotNull(TrustedAuth.verify(token, hostBook, now + 45_000))

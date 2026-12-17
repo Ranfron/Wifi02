@@ -1,5 +1,7 @@
 package wifip2p.ui.app.hub
 
+import wifip2p.ui.app.transfer.SkippedSends
+import wifip2p.ui.app.p2p.RejoinGroup
 import wifip2p.ui.app.band.BandNote
 import wifip2p.ui.app.band.GuestCheck
 import wifip2p.ui.app.band.HostBandPlanner
@@ -514,6 +516,30 @@ class TransferHub(
     // ---- join: QR code ----------------------------------------------------------------------------
 
     /** [text] is the content of a scanned QR code. */
+    private var rejoinPhone: PhoneBook.Phone? = null
+
+    /** Phones that can be connected again without a QR code and without any network. */
+    fun rememberedPhones(): List<PhoneBook.Phone> =
+        if (Build.VERSION.SDK_INT >= 29 && Settings.rememberPhones(app)) phones.all() else emptyList()
+
+    /** Both people pick each other: the host makes the pair's own group, the guest joins it. */
+    fun rejoin(deviceId: String) {
+        val phone = rememberedPhones().firstOrNull { it.deviceId == deviceId } ?: return
+        if (mutableState.value.phase == Phase.CONNECTED) return
+        val (ssid, passphrase) = RejoinGroup.of(phone.secretHex)
+        if (mutableState.value.role == Role.HOST) {
+            val controller = p2p ?: return
+            if (lanMode) return
+            controller.fixedNetwork = ssid to passphrase
+            main.removeCallbacks(groupWatchdog)
+            main.postDelayed(groupWatchdog, GROUP_TIMEOUT_MS)
+            runHostEffects(bandPlanner.start(hostFiveGhz = DeviceCaps.supportsFiveGhz(app), wantFive = mutableState.value.fastMode))
+        } else {
+            rejoinPhone = phone
+            joinWithQr(ConnectCode(ssid, passphrase, "192.168.49.1", Protocol.PORT, phone.name).encode())
+        }
+    }
+
     fun joinWithQr(text: String) {
         if (mutableState.value.role != Role.JOIN) {
             return
@@ -752,7 +778,8 @@ class TransferHub(
     private val joinerListener = object : WifiJoiner.Listener {
         override fun onJoined() {
             val code = qrTarget ?: return
-            startLink(host = false, address = code.address, key = "qr:" + code.address, source = LinkSource.QR)
+            val paired = rejoinPhone?.takeIf { RejoinGroup.of(it.secretHex).first == code.ssid }
+            startLink(host = false, address = code.address, key = "qr:" + code.address, source = LinkSource.QR, trusted = paired)
             publish()
         }
 
@@ -877,7 +904,19 @@ class TransferHub(
         if (mutableState.value.role == Role.NONE || items.isEmpty()) {
             return
         }
-        worker.execute { queueNow(items.distinct()) }
+        lastPicked = items.distinct()
+        worker.execute { queueNow(lastPicked) }
+    }
+
+    private var lastPicked: List<SendItem> = emptyList()
+
+    /** The files picked last, once more: for handing the same files to the next phone. */
+    fun sendAgain() {
+        if (lastPicked.isEmpty()) {
+            postMessage(app.getString(R.string.nothing_to_resend))
+        } else {
+            enqueueItems(lastPicked)
+        }
     }
 
     /**
@@ -1016,6 +1055,14 @@ class TransferHub(
      * either side, and the other phone can put it on its clipboard by itself. Only while connected - text has no
      * "waiting" list, an old note arriving later would only confuse.
      */
+    /** The connected phone, as chat messages are filed; "" while nobody is connected. */
+    val chatPeer: String
+        get() = if (sendReady) sessionPeerKey else ""
+
+    private fun chatFile(out: Boolean, id: String, name: String, location: String) {
+        ChatStore.add(app, ChatStore.Msg(id, sessionPeerKey, out, ChatStore.fileText(name, location), System.currentTimeMillis(), true))
+    }
+
     fun sendText(text: String) {
         if (mutableState.value.role == Role.NONE || TextShare.encode(text) == null) {
             return
@@ -1045,6 +1092,9 @@ class TransferHub(
                 )
             )
         )
+        if (!source.sentText.startsWith("::wfp-")) {
+            ChatStore.add(app, ChatStore.Msg(source.key, sessionPeerKey, true, source.sentText, System.currentTimeMillis(), false))
+        }
         if (!runner.send(listOf<SendSource>(source))) {
             synchronized(lock) {
                 pendingBatches.remove(listOf(id))
@@ -1115,6 +1165,11 @@ class TransferHub(
         if (text.isNullOrBlank()) {
             return
         }
+        if (ChatStore.obey(app, sessionPeerKey, text)) {
+            mutableState.update { s -> s.copy(items = s.items.filter { it.id != id }) }
+            return
+        }
+        ChatStore.add(app, ChatStore.Msg("in$id-${System.currentTimeMillis()}", sessionPeerKey, false, text, System.currentTimeMillis(), true))
         updateItem(id) { it.copy(preview = TextShare.snippet(text)) }
         if (Settings.autoCopyText(app)) {
             main.post { copyToClipboard(text) }
@@ -1138,6 +1193,15 @@ class TransferHub(
     fun cancelIn() {
         cancelInRequested = true
         link?.cancelReceiving()
+    }
+
+    /** Takes one file that has not started yet out of the queue. */
+    fun cancelQueued(id: Long) {
+        val item = mutableState.value.items.firstOrNull { it.id == id } ?: return
+        if (item.direction != Direction.OUT || item.state != FileState.QUEUED) return
+        val ref = synchronized(lock) { refsById[id] } ?: return
+        SkippedSends.add(ref.source)
+        updateItem(id) { it.copy(state = FileState.CANCELLED, message = app.getString(R.string.msg_cancelled)) }
     }
 
     fun clearFinished() {
@@ -1345,6 +1409,13 @@ class TransferHub(
     /** Records a finished outgoing file: DONE clears it, anything else keeps it resumable, and history gets it. */
     private fun onOutgoingFinished(id: Long, name: String, state: FileState, message: String?, location: String?) {
         val ref = synchronized(lock) { refsById[id] } ?: return
+        if (ref.uri != TEXT_URI && state == FileState.DONE && '/' !in name) {
+            chatFile(out = true, id = "out$id-${System.currentTimeMillis()}", name = name, location = ref.uri.toString())
+        }
+        if (ref.uri == TEXT_URI && state == FileState.DONE) {
+            ChatStore.markSent(app, ref.source.key)
+            mutableState.update { s -> s.copy(items = s.items.filterNot { it.id == id && it.preview?.startsWith("::wfp-") == true }) }
+        }
         val peer = sessionPeer ?: ""
         worker.execute {
             val key = ref.source.key
@@ -1522,7 +1593,7 @@ class TransferHub(
         val info = lastInfo
         val group = lastGroup
         val ready = bandPlanner.phase as? HostPhase.Ready
-        if (info == null || !info.isGroupOwner || group == null || ready == null) {
+        if (info == null || !info.isGroupOwner || group == null || ready == null || p2p?.fixedNetwork != null) {
             mutableState.update { it.copy(qr = null, qrUnavailable = false) }
             return
         }
@@ -1721,7 +1792,7 @@ class TransferHub(
             linkNonce = runner.accessToken?.takeIf { it.isNotEmpty() }
             if (Settings.rememberPhones(app)) {
                 // a remembered phone may come without the QR code, with a proof made from the secret of its first visit
-                runner.trustedCheck = { token -> TrustedAuth.verify(token, phones, System.currentTimeMillis()) != null }
+                runner.trustedCheck = { token -> TrustedAuth.verifyOnce(token, phones, System.currentTimeMillis()) != null }
             }
             runner.startHost(Protocol.PORT)
         } else {
@@ -1825,6 +1896,7 @@ class TransferHub(
         receiveReady = false
         sessionPeer = null
         sessionPeerKey = ""
+        wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
     }
 
     private val linkListener = object : LinkListener {
@@ -1859,6 +1931,7 @@ class TransferHub(
                     val peer = peerName?.takeIf { it.isNotBlank() } ?: app.getString(R.string.unknown_device)
                     sessionPeer = peer
                     sessionPeerKey = Outbox.peerKey(peerId, peer)
+                    wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
                     // on the host the link says which token the guest used; on the guest side it is the one it sent
                     rememberPeer(peerId, peer, link?.takeIf { hostSide }?.lastAcceptedToken)
                     errorText = null
@@ -1884,6 +1957,7 @@ class TransferHub(
                     val wasConnected = sessionPeer != null
                     sessionPeer = null
                     sessionPeerKey = ""
+                    wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
                     if (wasConnected && !cancelOutRequested && !cancelInRequested) {
                         postMessage(app.getString(R.string.msg_connection_ended))
                     }
@@ -1906,6 +1980,7 @@ class TransferHub(
             Diag.log("FAIL", detail)
             sessionPeer = null
             sessionPeerKey = ""
+            wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
             sendReady = false
             receiveReady = false
             errorText = detail
@@ -1996,6 +2071,8 @@ class TransferHub(
             updateItem(id) { it.copy(state = state, message = message, location = location) }
             if (state == FileState.DONE && location != null && TextShare.isShared(name)) {
                 worker.execute { handleReceivedText(id, location) }
+            } else if (state == FileState.DONE && location != null && '/' !in name) {
+                chatFile(out = false, id = "in$id-${System.currentTimeMillis()}", name = name, location = location)
             }
             val peer = sessionPeer ?: ""
             val size = mutableState.value.items.firstOrNull { it.id == id }?.size ?: 0L
@@ -2163,6 +2240,7 @@ class TransferHub(
         connectingTo = null
         sessionPeer = null
         sessionPeerKey = ""
+        wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
         sendReady = false
         receiveReady = false
         errorText = null

@@ -476,7 +476,10 @@ class SenderSession(
             while (index < sources.size) {
                 cancel.throwIfCancelled()
                 val source = sources[index]
-                if (isFast(source)) {
+                if (source in SkippedSends) {
+                    events.onFileFinished(index, source.name, FileState.CANCELLED, null, null)
+                    index++
+                } else if (isFast(source)) {
                     if (sendFast(index, source, cancel, tracker, pending, tally)) {
                         tally.failed++
                     }
@@ -651,7 +654,7 @@ class SenderSession(
                 if (remaining <= 0) {
                     false
                 } else {
-                    val want = minOf(chunk.data.size.toLong(), remaining).toInt()
+                    val want = minOf(minOf(chunk.data.size, chunk.limit).toLong(), remaining).toInt()
                     var got = 0
                     if (!sourceDone) {
                         got = try {
@@ -713,6 +716,7 @@ class SenderSession(
                             chunkSize = tuning.chunkSize,
                             bufferCount = tuning.queueDepth,
                             startOffset = offset,
+                            calibrate = toSend > LaneTuner.BIG_FILE,
                             cancel = cancel,
                             threadName = "wfp2p-stripe-out",
                             producer = produce,

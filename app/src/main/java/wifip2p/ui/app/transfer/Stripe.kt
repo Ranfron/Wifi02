@@ -106,6 +106,7 @@ object StripePipe {
     @Throws(Exception::class)
     fun run(
         outputs: List<OutputStream>,
+        calibrate: Boolean = false,
         chunkSize: Int,
         bufferCount: Int,
         startOffset: Long,
@@ -126,6 +127,8 @@ object StripePipe {
         val abort = AtomicBoolean(false)
         val failure = AtomicReference<Throwable?>(null)
         val running = CountDownLatch(outputs.size + 1)
+        val tuner = LaneTuner(outputs.size, calibrate)
+        val readerDone = AtomicBoolean(false)
 
         fun fail(t: Throwable) {
             if (failure.compareAndSet(null, t)) {
@@ -144,6 +147,7 @@ object StripePipe {
                 var position = startOffset
                 while (!abort.get()) {
                     val chunk = free.poll(POLL_MS, TimeUnit.MILLISECONDS) ?: continue
+                    chunk.limit = tuner.chunkLimit
                     if (!producer(chunk)) {
                         break
                     }
@@ -154,6 +158,7 @@ object StripePipe {
             } catch (t: Throwable) {
                 fail(t)
             } finally {
+                readerDone.set(true)
                 repeat(outputs.size) { full.offer(END) }
                 running.countDown()
             }
@@ -163,7 +168,14 @@ object StripePipe {
             threads.add(Thread({
                 ThreadTuning.apply()
                 try {
+                    var sentAt = System.nanoTime()
                     while (!abort.get()) {
+                        if (i >= tuner.active && !readerDone.get() &&
+                            System.nanoTime() - sentAt < LaneTuner.KEEP_ALIVE_MS * 1_000_000
+                        ) {
+                            Thread.sleep(50)
+                            continue
+                        }
                         val chunk = full.poll(POLL_MS, TimeUnit.MILLISECONDS) ?: continue
                         if (chunk === END) {
                             StripeIO.writeEnd(out)
@@ -171,6 +183,7 @@ object StripePipe {
                         }
                         StripeIO.writeRecord(out, chunk.offset, chunk.data, chunk.length, chunk.crc)
                         carried.addAndGet(i, chunk.length.toLong())
+                        sentAt = System.nanoTime()
                         onWritten(chunk.length)
                         free.offer(chunk)
                     }
@@ -194,6 +207,9 @@ object StripePipe {
 
         var abortedAt = 0L
         while (!running.await(POLL_MS, TimeUnit.MILLISECONDS)) {
+            var total = 0L
+            for (i in outputs.indices) total += carried.get(i)
+            if (!readerDone.get()) tuner.sample(total)
             if (cancel.cancelled) {
                 fail(CancelledException())
             }

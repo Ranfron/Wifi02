@@ -147,6 +147,7 @@ class SessionActivity : AppCompatActivity() {
 
         // Opened from the Share sheet there is no role: the sending phone joins the other one.
         val sharing = intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE
+        wantedPhone = intent.getStringExtra("android.intent.extra.shortcut.ID")
         role = intent.getStringExtra(EXTRA_ROLE)
             ?.let { runCatching { Role.valueOf(it) }.getOrNull() }
             ?.takeIf { it != Role.NONE }
@@ -158,6 +159,24 @@ class SessionActivity : AppCompatActivity() {
 
         binding.root.applySystemBarPadding()
         binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        binding.toolbar.menu.add(R.string.chat_title).setOnMenuItemClickListener {
+            startActivity(Intent(this, ChatActivity::class.java))
+            true
+        }
+        binding.toolbar.menu.add(R.string.send_again).setOnMenuItemClickListener {
+            hub.sendAgain()
+            true
+        }
+        binding.toolbar.menu.add(R.string.battery_settings).setOnMenuItemClickListener {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            true
+        }
+        binding.toolbar.menu.add(R.string.rejoin_paired)
+            .setShowAsActionFlags(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM)
+            .setOnMenuItemClickListener {
+                showPaired()
+                true
+            }
         binding.toolbar.title = getString(if (role == Role.HOST) R.string.host_title else R.string.join_title)
         // Showing the QR code is the host's job; a phone that opened the share sheet joins.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -171,6 +190,15 @@ class SessionActivity : AppCompatActivity() {
         // Status, tabs, the QR code / phone search, hints and the summary are the HEADER of the list: they scroll
         // with the files, so a big font or a small screen can never squeeze the list or make blocks overlap.
         binding.rvTransfers.layoutManager = LinearLayoutManager(this)
+        transferAdapter.onHold = { item ->
+            if (item.direction == wifip2p.ui.app.hub.Direction.OUT && item.state == wifip2p.ui.app.transfer.FileState.QUEUED) {
+                android.app.AlertDialog.Builder(this)
+                    .setMessage(item.name)
+                    .setPositiveButton(R.string.remove_from_queue) { _, _ -> hub.cancelQueued(item.id) }
+                    .setNegativeButton(R.string.cancel, null)
+                    .show()
+            }
+        }
         binding.rvTransfers.adapter = ConcatAdapter(StaticViewAdapter(binding.llHeader), transferAdapter)
         binding.rvUnfinished.layoutManager = LinearLayoutManager(this)
         binding.rvUnfinished.adapter = unfinishedAdapter
@@ -220,9 +248,29 @@ class SessionActivity : AppCompatActivity() {
         beginWhenPermitted()
     }
 
+    /** The phone picked by name in the Share sheet; joined as soon as it shows up nearby. */
+    private var wantedPhone: String? = null
+
+    override fun onPause() {
+        super.onPause()
+        ShareTargets.publish(this)
+    }
+
+    private fun showPaired() {
+        val paired = hub.rememberedPhones()
+        val dialog = android.app.AlertDialog.Builder(this).setTitle(R.string.rejoin_paired)
+        if (paired.isEmpty()) {
+            dialog.setMessage(R.string.rejoin_none)
+        } else {
+            dialog.setItems(paired.map { it.name }.toTypedArray()) { _, i -> hub.rejoin(paired[i].deviceId) }
+        }
+        dialog.show()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        wantedPhone = intent.getStringExtra("android.intent.extra.shortcut.ID")
         addShared(intent)
     }
 
@@ -494,6 +542,15 @@ class SessionActivity : AppCompatActivity() {
         binding.btnSearch.isEnabled = !host && (state.phase == Phase.READY || state.phase == Phase.ERROR)
         binding.btnSearch.setText(if (state.discovering) R.string.searching else R.string.search_devices)
         binding.btnScan.isEnabled = !host && state.phase == Phase.READY
+
+        val target = wantedPhone
+        if (target != null && !host && state.phase == Phase.READY && state.nearby.any { it.deviceId == target }) {
+            wantedPhone = null
+            hub.joinNearby(target)
+        }
+
+        val tuning = wifip2p.ui.app.transfer.LaneTuner.status
+        if (tuning.isNotEmpty()) binding.toolbar.subtitle = tuning
 
         val nearby = state.nearby.map { P2pPeer(it.name, NEARBY_PREFIX + it.deviceId, NEARBY_STATUS) }
         val shown = if (host) emptyList() else nearby + state.peers
