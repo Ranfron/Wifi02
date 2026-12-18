@@ -439,7 +439,7 @@
     <string name="live_idle">16 MB या बड़ी फ़ाइल चलते समय लाइव स्पीड दिखेगी।</string>
     <string name="live_eta">बचा समय %1$s</string>
     <string name="live_reports">पिछली बड़ी फ़ाइलें:</string>
-    <string name="live_slow_band">2.4 GHz धीमा है। 5 GHz कहीं तेज़ है।</string>
+    <string name="live_slow_band">2.4 GHz धीमा है। 5 GHz लें, या दोनों फ़ोन एक Wi-Fi/हॉटस्पॉट पर रखें (आमतौर पर बहुत तेज़)।</string>
     <string name="home_connected">जुड़ गया</string>
     <string name="home_connecting">जुड़ रहा है…</string>
     <string name="home_offline">जुड़ा नहीं है</string>
@@ -453,4 +453,14 @@
     <string name="home_recent_files">हाल की फ़ाइलें</string>
     <string name="home_empty">अभी कुछ नहीं। नीचे QR कोड से जोड़ें।</string>
     <string name="home_last_speed">पिछली बड़ी फ़ाइल: %1$s</string>
+    <string name="home_end">कनेक्शन बंद करें</string>
+    <string name="live_ranking">स्पीड टेस्ट की रैंकिंग, सबसे तेज़ पहले:</string>
+    <string name="chat_today">आज</string>
+    <string name="chat_yesterday">कल</string>
+    <string name="chat_status_on">जुड़ा है</string>
+    <string name="chat_status_off">ऑफ़लाइन - जुड़ने पर भेजा जाएगा</string>
+    <string name="chat_hint_off">संदेश (जुड़ने पर जाएगा)</string>
+    <string name="chat_empty">अभी कोई संदेश नहीं। नमस्ते कहें!</string>
+    <string name="chat_queued">कतार में</string>
+    <string name="chat_waiting">इंतज़ार में</string>
 </resources>

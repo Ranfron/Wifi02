@@ -76,6 +76,12 @@ object ChatStore {
 
     fun add(c: Context, m: Msg) = edit(c) { it.add(m) }
 
+    /** A message that failed becomes a waiting one, to be sent again. */
+    fun retag(c: Context, id: String) = edit(c) { l ->
+        val i = l.indexOfLast { it.id == id && it.out && !it.sent }
+        if (i >= 0) l[i] = l[i].copy(id = "wait" + System.nanoTime())
+    }
+
     fun markSent(c: Context, id: String) = edit(c) { l ->
         val i = l.indexOfLast { it.id == id }
         if (i >= 0) l[i] = l[i].copy(sent = true)

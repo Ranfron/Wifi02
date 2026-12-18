@@ -324,6 +324,9 @@ class SessionActivity : AppCompatActivity() {
         for (line in recent) text.append("\n ").append(line)
         val tuning = wifip2p.ui.app.transfer.LaneTuner.status
         if (tuning.isNotEmpty()) text.append("\n").append(tuning)
+        val ranks = wifip2p.ui.app.transfer.LaneTuner.ranking()
+        if (ranks.isNotEmpty()) text.append("\n").append(getString(R.string.live_ranking))
+        for (line in ranks) text.append("\n ").append(line)
         return text.toString()
     }
 
@@ -365,6 +368,11 @@ class SessionActivity : AppCompatActivity() {
             return
         }
         sessionStarted = true
+        val running = hub.state.value
+        if (running.role == role && running.lan == intent.getBooleanExtra(EXTRA_LAN, false) && running.role != Role.NONE) {
+            // coming back to a session that is already up (from the home screen): nothing to start again
+            return
+        }
         if (role == Role.HOST && intent.getBooleanExtra(EXTRA_LAN, false)) {
             // hotspot / same Wi-Fi / cable: no Wi-Fi Direct group. With EXTRA_USB the code offers the cable only.
             hub.beginLanHost(cableOnly = intent.getBooleanExtra(EXTRA_USB, false))
@@ -390,11 +398,23 @@ class SessionActivity : AppCompatActivity() {
                 textSize = 13f
                 val pad = (12 * resources.displayMetrics.density).toInt()
                 setPadding(pad, pad / 2, pad, pad / 2)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 16 * resources.displayMetrics.density
+                    setColor(0x18808080)
+                }
             }
             val column = binding.tvTurbo.parent as android.view.ViewGroup
-            column.addView(panel, column.indexOfChild(binding.tvTurbo) + 1)
+            val edge = (12 * resources.displayMetrics.density).toInt()
+            column.addView(
+                panel, column.indexOfChild(binding.tvTurbo) + 1,
+                android.widget.LinearLayout.LayoutParams(-1, -2).apply { setMargins(edge, edge / 2, edge, edge / 2) }
+            )
             livePanel = panel
         }
+        val memory = getSharedPreferences("tuning", MODE_PRIVATE)
+        wifip2p.ui.app.transfer.LaneTuner.saver = { key, value -> memory.edit().putString(key, value).apply() }
+        wifip2p.ui.app.transfer.LaneTuner.loader = { key -> memory.getString(key, null) }
+        wifip2p.ui.app.transfer.LaneTuner.sink = { wifip2p.ui.app.util.Diag.log("TUNE", it) }
         wifip2p.ui.app.transfer.LiveStats.sink = { wifip2p.ui.app.util.Diag.log("SPEED", it) }
         livePanel?.post(liveTick)
         refreshUnfinished()
@@ -404,14 +424,23 @@ class SessionActivity : AppCompatActivity() {
         }
     }
 
+    /** Set when the person goes back to the home screen while connected: the link stays up. */
+    private var keepSession = false
+
     override fun onDestroy() {
-        if (isFinishing && sessionStarted) {
+        if (isFinishing && sessionStarted && !keepSession) {
             hub.end()
         }
         super.onDestroy()
     }
 
     private fun confirmLeave() {
+        if (hub.state.value.phase == Phase.CONNECTED) {
+            // connected: Back only returns to the home screen; the home screen has the way to disconnect
+            keepSession = true
+            finish()
+            return
+        }
         if (!hub.state.value.transferring) {
             leave()
             return

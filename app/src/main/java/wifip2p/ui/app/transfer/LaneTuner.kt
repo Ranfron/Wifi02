@@ -26,12 +26,16 @@ class LaneTuner(private val count: Int, private val calibrate: Boolean) {
         /** Bytes per millisecond of each pair in [PLAN]; 0 = not tested yet. */
         val rates = DoubleArray(PLAN.size)
         val confirmed = HashSet<Int>()
+
+        /** Tests that were stopped early because they were clearly slow. */
+        val early = HashSet<Int>()
+        var logged = false
         var at = 0L
     }
 
     private val memory = synchronized(memories) {
         val now = System.nanoTime() / 1_000_000
-        memories[link]?.takeIf { now - it.at < STALE_MS } ?: Memory().also { memories[link] = it }
+        memories[link]?.takeIf { now - it.at < STALE_MS } ?: (recall(link) ?: Memory()).also { it.at = now; memories[link] = it }
     }
     private var test = -1
     private var using = -1
@@ -42,6 +46,10 @@ class LaneTuner(private val count: Int, private val calibrate: Boolean) {
 
     init {
         next()
+    }
+
+    private fun persist() {
+        saver?.invoke("tune:$link", encode(memory))
     }
 
     private fun tested() = PLAN.indices.filter { PLAN[it].first <= count && memory.rates[it] > 0 }
@@ -58,6 +66,11 @@ class LaneTuner(private val count: Int, private val calibrate: Boolean) {
         val again = tested().sortedByDescending { memory.rates[it] }.take(2).firstOrNull { it !in memory.confirmed }
         test = if (calibrate) untested ?: again ?: -1 else -1
         using = if (test >= 0) test else best()
+        // all tests are through: write the ranking once, to the log
+        if (test < 0 && calibrate && !memory.logged && tested().size == PLAN.count { it.first <= count }) {
+            memory.logged = true
+            ranking().forEach { sink?.invoke(it) }
+        }
         startedAt = 0L
         markAt = 0L
         slow = 0
@@ -92,9 +105,11 @@ class LaneTuner(private val count: Int, private val calibrate: Boolean) {
         val first = test >= 0 && memory.rates[test] == 0.0
         if (elapsed < TEST_MS && !(first && rate < top * 0.6)) return
         memory.at = nowMillis
+        persist()
         if (test >= 0) {
             if (first) {
                 memory.rates[test] = rate
+                if (elapsed < TEST_MS) memory.early.add(test)
             } else {
                 memory.rates[test] = (memory.rates[test] + rate) / 2
                 memory.confirmed.add(test)
@@ -109,6 +124,9 @@ class LaneTuner(private val count: Int, private val calibrate: Boolean) {
         if (slow >= 3) {
             memory.rates.fill(0.0)
             memory.confirmed.clear()
+            memory.early.clear()
+            memory.logged = false
+            persist()
             next()
         }
     }
@@ -125,6 +143,54 @@ class LaneTuner(private val count: Int, private val calibrate: Boolean) {
         const val BIG_FILE = 512L * 1024 * 1024
 
         private val memories = HashMap<String, Memory>()
+
+        /** Keeps a text under a name, and gives it back after the app was closed. */
+        @Volatile
+        var saver: ((String, String) -> Unit)? = null
+
+        @Volatile
+        var loader: ((String) -> String?)? = null
+
+        private const val REMEMBER_MS = 12 * 3_600_000L
+
+        private fun encode(m: Memory) =
+            m.rates.joinToString(",") + ";" + m.confirmed.joinToString(",") + ";" + System.currentTimeMillis()
+
+        /** What was learned about this link earlier, if it is not older than half a day. */
+        private fun recall(key: String): Memory? = runCatching {
+            val parts = loader?.invoke("tune:$key")?.split(';') ?: return null
+            val rates = parts[0].split(',').map { it.toDouble() }
+            if (rates.size != PLAN.size || System.currentTimeMillis() - parts[2].toLong() > REMEMBER_MS) return null
+            Memory().also { m ->
+                rates.forEachIndexed { i, r -> m.rates[i] = r }
+                parts[1].split(',').filter { it.isNotEmpty() }.forEach { m.confirmed.add(it.toInt()) }
+                m.logged = true
+            }
+        }.getOrNull()
+
+        /** Where the ranking also goes (the diagnostics log). */
+        @Volatile
+        var sink: ((String) -> Unit)? = null
+
+        /** All nine settings of this phone's link, fastest first; what was not tested yet comes last. */
+        fun ranking(): List<String> {
+            val m = synchronized(memories) { memories[link] ?: recall(link)?.also { memories[link] = it } } ?: return emptyList()
+            if (m.rates.none { it > 0 }) return emptyList()
+            val fastest = m.rates.maxOrNull() ?: 1.0
+            return PLAN.indices.sortedByDescending { m.rates[it] }.mapIndexed { n, i ->
+                val (lanes, kb) = PLAN[i]
+                val speed = m.rates[i] * 1000 / 1_048_576
+                if (m.rates[i] <= 0) {
+                    String.format(Locale.US, "-  %d lane \u00b7 %3d KB   not tested yet", lanes, kb)
+                } else {
+                    String.format(
+                        Locale.US, "%d. %d lane \u00b7 %3d KB %5.1f MB/s %s%s%s",
+                        n + 1, lanes, kb, speed, "\u2588".repeat(Math.round(m.rates[i] / fastest * 8).toInt()),
+                        if (i in m.early) " (short)" else "", if (n == 0) " \u2605" else ""
+                    )
+                }
+            }
+        }
 
         @Volatile
         private var off = false

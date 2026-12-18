@@ -3,49 +3,287 @@ package wifip2p.ui.app.ui
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.view.Gravity
-import android.widget.Button
+import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import wifip2p.ui.app.R
 import wifip2p.ui.app.hub.ChatStore
+import wifip2p.ui.app.hub.SendItem
+import wifip2p.ui.app.storage.FileOpener
 import wifip2p.ui.app.transferHub
+import java.io.File
+import java.util.Date
 
-/** A messenger-style chat with the connected phone: bubbles, saved history, delete here or on both. */
+/** A messenger-style chat: bubbles by day, saved history, readable offline, delete here or on both. */
 class ChatActivity : AppCompatActivity() {
     private lateinit var column: LinearLayout
     private lateinit var scroll: ScrollView
+    private lateinit var name: TextView
+    private lateinit var status: TextView
+    private lateinit var input: EditText
     private val hub get() = transferHub()
-    private val thumbs = HashMap<String, android.graphics.Bitmap?>()
+    private val thumbs = HashMap<String, Bitmap?>()
+    private var chosen: String? = null
+    private var shownStatus = ""
 
-    private val picker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         for (uri in uris) {
             runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
-        if (uris.isNotEmpty()) hub.enqueueItems(uris.map { wifip2p.ui.app.hub.SendItem(it) })
+        if (uris.isNotEmpty()) hub.enqueueItems(uris.map { SendItem(it) })
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            val now = online().toString()
+            if (now != shownStatus) show()
+            scroll.postDelayed(this, 1_000)
+        }
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /** The connected phone, or else the one of the newest message. */
+    private fun peer() = chosen ?: hub.chatPeer.ifEmpty { ChatStore.all(this).lastOrNull()?.peer.orEmpty() }
+
+    private fun online() = hub.chatPeer.isNotEmpty() && hub.chatPeer == peer()
+
+    private fun quiet(radius: Int) = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat()
+        setColor(0x22808080)
+    }
+
+    private fun flat(label: String, onTap: () -> Unit) = TextView(this).apply {
+        text = label
+        textSize = 14f
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        setOnClickListener { onTap() }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        chosen = intent.getStringExtra("peer")
+        name = TextView(this).apply {
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        status = TextView(this).apply { textSize = 13f }
+        val head = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(name)
+                addView(status)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(flat(getString(R.string.chat_list)) { choose() })
+            addView(flat(getString(R.string.chat_clear)) { askClear() })
+        }
+        column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        scroll = ScrollView(this).apply { addView(column) }
+        input = EditText(this).apply {
+            maxLines = 5
+            background = quiet(24)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        val attach = flat("\ud83d\udcce") { if (online()) picker.launch(arrayOf("*/*")) else offline() }
+        val send = TextView(this).apply {
+            text = "\u27a4"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF0E8C7A.toInt())
+            }
+            setOnClickListener { sendNow() }
+        }
+        val bar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(attach)
+            addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(send, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(8) })
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            addView(head)
+            addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(bar)
+        })
+    }
+
+    private fun sendNow() {
+        val text = input.text.toString().trim()
+        val who = peer()
+        if (text.isEmpty()) return
+        if (online()) {
+            hub.sendText(text)
+        } else if (who.isNotEmpty()) {
+            // kept with a waiting mark, and sent when that phone is connected again
+            ChatStore.add(this, ChatStore.Msg("wait${System.nanoTime()}", who, true, text, System.currentTimeMillis(), false))
+        } else {
+            offline()
+            return
+        }
+        input.text.clear()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ChatStore.onChange = { runOnUiThread { show() } }
+        hub.flushChat()
+        show()
+        scroll.post(tick)
+    }
+
+    override fun onStop() {
+        ChatStore.onChange = null
+        scroll.removeCallbacks(tick)
+        super.onStop()
+    }
+
+    private fun day(time: Long): String {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = time }
+        val today = java.util.Calendar.getInstance()
+        val yesterday = (today.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+        fun same(a: java.util.Calendar, b: java.util.Calendar) =
+            a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) && a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
+        return when {
+            same(cal, today) -> getString(R.string.chat_today)
+            same(cal, yesterday) -> getString(R.string.chat_yesterday)
+            else -> DateUtils.formatDateTime(this, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR)
+        }
+    }
+
+    private fun show() {
+        val who = peer()
+        val on = online()
+        shownStatus = on.toString()
+        name.text = if (who.isEmpty()) getString(R.string.chat_title) else ChatStore.name(this, who)
+        status.text = if (on) "\u25cf " + getString(R.string.chat_status_on) else "\u25cb " + getString(R.string.chat_status_off)
+        status.setTextColor(if (on) 0xFF0E8C7A.toInt() else 0xFF888888.toInt())
+        input.hint = getString(if (on) R.string.chat_hint else R.string.chat_hint_off)
+        column.removeAllViews()
+        val time = DateFormat.getTimeFormat(this)
+        var lastDay = ""
+        val messages = ChatStore.all(this).filter { it.peer == who }
+        if (messages.isEmpty()) {
+            column.addView(TextView(this).apply {
+                text = getString(R.string.chat_empty)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(48), 0, 0)
+            })
+        }
+        for (m in messages) {
+            val d = day(m.time)
+            if (d != lastDay) {
+                lastDay = d
+                column.addView(TextView(this).apply {
+                    text = d
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    background = quiet(12)
+                    setPadding(dp(12), dp(3), dp(12), dp(3))
+                }, LinearLayout.LayoutParams(-2, -2).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    topMargin = dp(10)
+                })
+            }
+            column.addView(bubble(m, time.format(Date(m.time)), on), LinearLayout.LayoutParams(-2, -2).apply {
+                gravity = if (m.out) Gravity.END else Gravity.START
+                topMargin = dp(4)
+                if (m.out) marginStart = dp(48) else marginEnd = dp(48)
+            })
+        }
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun bubble(m: ChatStore.Msg, clock: String, on: Boolean): View {
+        val file = ChatStore.fileOf(m.text)
+        val ink = if (m.out) 0xFFFFFFFF.toInt() else null
+        val body = TextView(this).apply {
+            textSize = 16f
+            ink?.let { setTextColor(it) }
+            text = file?.let { "\ud83d\udcc4 " + it.first } ?: m.text
+            if (file != null) {
+                val (fileName, location) = file
+                if (fileName.substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png", "webp", "gif", "heic")) {
+                    thumb(location)?.let {
+                        val picture = BitmapDrawable(resources, it)
+                        val w = dp(220)
+                        picture.setBounds(0, 0, w, w * it.height / maxOf(1, it.width))
+                        setCompoundDrawables(null, picture, null, null)
+                    }
+                }
+                setOnClickListener { FileOpener.open(context, location, fileName) }
+            }
+        }
+        val mark = when {
+            !m.out -> ""
+            m.sent -> "  \u2713\u2713"
+            on -> "  \u23f3 ${getString(R.string.chat_queued)}"
+            else -> "  \u23f3 ${getString(R.string.chat_waiting)}"
+        }
+        val meta = TextView(this).apply {
+            textSize = 11f
+            gravity = Gravity.END
+            text = clock + mark
+            if (ink != null) setTextColor(0xB3FFFFFF.toInt()) else alpha = 0.65f
+        }
+        val big = dp(18).toFloat()
+        val small = dp(4).toFloat()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadii = if (m.out) floatArrayOf(big, big, big, big, small, small, big, big) else floatArrayOf(big, big, big, big, big, big, small, small)
+                setColor(if (m.out) 0xFF0E8C7A.toInt() else 0x22808080)
+            }
+            addView(body)
+            addView(meta)
+            setOnLongClickListener {
+                menu(m)
+                true
+            }
+        }
     }
 
     /** The small picture of a photo; null until it is read (the list is then drawn again). */
-    private fun thumb(location: String): android.graphics.Bitmap? {
+    private fun thumb(location: String): Bitmap? {
         if (location in thumbs) return thumbs[location]
         thumbs[location] = null
         Thread {
             val picture = runCatching {
                 fun open() = if (location.startsWith("content:")) {
-                    contentResolver.openInputStream(android.net.Uri.parse(location))!!
+                    contentResolver.openInputStream(Uri.parse(location))!!
                 } else {
-                    java.io.File(location).inputStream()
+                    File(location).inputStream()
                 }
-                val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                open().use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                open().use { BitmapFactory.decodeStream(it, null, options) }
                 options.inSampleSize = maxOf(1, options.outWidth / dp(220))
                 options.inJustDecodeBounds = false
-                open().use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+                open().use { BitmapFactory.decodeStream(it, null, options) }
             }.getOrNull()
             if (picture != null) {
                 runOnUiThread {
@@ -57,146 +295,24 @@ class ChatActivity : AppCompatActivity() {
         return null
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    /** The connected phone, or else the one of the newest message. */
-    private var chosen: String? = null
-
-    private fun peer() = chosen ?: hub.chatPeer.ifEmpty { ChatStore.all(this).lastOrNull()?.peer.orEmpty() }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        chosen = intent.getStringExtra("peer")
-        title = getString(R.string.chat_title)
-        column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll = ScrollView(this).apply { addView(column) }
-        val input = EditText(this).apply {
-            setHint(R.string.chat_hint)
-            maxLines = 5
-        }
-        val send = Button(this).apply {
-            setText(R.string.chat_send)
-            setOnClickListener {
-                val text = input.text.toString().trim()
-                if (text.isEmpty()) return@setOnClickListener
-                if (hub.chatPeer.isEmpty() || hub.chatPeer != peer()) {
-                    val who = peer()
-                    if (who.isEmpty()) {
-                        offline()
-                    } else {
-                        // shown with a waiting mark and sent when that phone connects again
-                        ChatStore.add(context, ChatStore.Msg("wait${System.currentTimeMillis()}", who, true, text, System.currentTimeMillis(), false))
-                        input.text.clear()
-                    }
-                } else {
-                    hub.sendText(text)
-                    input.text.clear()
-                }
-            }
-        }
-        val attach = Button(this).apply {
-            text = "\ud83d\udcce"
-            setOnClickListener { if (hub.chatPeer.isEmpty() || hub.chatPeer != peer()) offline() else picker.launch(arrayOf("*/*")) }
-        }
-        val bar = LinearLayout(this).apply {
-            addView(attach, LinearLayout.LayoutParams(dp(56), -2))
-            addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(send)
-        }
-        val clear = Button(this).apply {
-            setText(R.string.chat_clear)
-            setOnClickListener { askClear() }
-        }
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = true
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            addView(LinearLayout(context).apply {
-                addView(Button(context).apply {
-                    setText(R.string.chat_list)
-                    setOnClickListener { choose() }
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(clear)
-            })
-            addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(bar)
-        })
-    }
-
-    override fun onStart() {
-        super.onStart()
-        ChatStore.onChange = { runOnUiThread { show() } }
-        show()
-    }
-
-    override fun onStop() {
-        ChatStore.onChange = null
-        super.onStop()
-    }
+    private fun offline() = Toast.makeText(this, R.string.chat_need_connection, Toast.LENGTH_LONG).show()
 
     /** Every phone there are messages with; readable without any connection. */
     private fun choose() {
         val last = ChatStore.all(this).associateBy { it.peer }.values.sortedByDescending { it.time }
-        val rows = last.map {
-            ChatStore.name(this, it.peer) + "\n" + (ChatStore.fileOf(it.text)?.first ?: it.text).take(40)
-        }
+        val rows = last.map { ChatStore.name(this, it.peer) + "\n" + (ChatStore.fileOf(it.text)?.first ?: it.text).take(40) }
         AlertDialog.Builder(this).setTitle(R.string.chat_list).setItems(rows.toTypedArray()) { _, i ->
             chosen = last[i].peer
             show()
         }.show()
     }
 
-    private fun show() {
-        val who = peer()
-        title = if (who.isEmpty()) getString(R.string.chat_title) else ChatStore.name(this, who)
-        val time = android.text.format.DateFormat.getTimeFormat(this)
-        column.removeAllViews()
-        for (m in ChatStore.all(this).filter { it.peer == who }) {
-            val mark = if (!m.out) "" else if (m.sent) "  \u2713\u2713" else "  \u23f3"
-            val bubble = TextView(this).apply {
-                val file = ChatStore.fileOf(m.text)
-                if (file != null) {
-                    val (name, location) = file
-                    if (name.substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png", "webp", "gif", "heic")) {
-                        thumb(location)?.let {
-                            val picture = android.graphics.drawable.BitmapDrawable(resources, it)
-                            val w = dp(220)
-                            picture.setBounds(0, 0, w, w * it.height / maxOf(1, it.width))
-                            setCompoundDrawables(null, picture, null, null)
-                        }
-                    }
-                    setOnClickListener { wifip2p.ui.app.storage.FileOpener.open(context, location, name) }
-                }
-                text = (file?.let { "\ud83d\udcc4 " + it.first } ?: m.text) + "\n" + time.format(java.util.Date(m.time)) + mark
-                textSize = 16f
-                setTextColor(0xFF111111.toInt())
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                maxWidth = resources.displayMetrics.widthPixels * 4 / 5
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(16).toFloat()
-                    setColor((if (m.out) 0xFFDCF8C6 else 0xFFEDEDED).toInt())
-                }
-                setOnLongClickListener {
-                    menu(m)
-                    true
-                }
-            }
-            column.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
-                gravity = if (m.out) Gravity.END else Gravity.START
-                topMargin = dp(6)
-            })
-        }
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
-    }
-
-    private fun offline() = android.widget.Toast.makeText(this, R.string.chat_need_connection, android.widget.Toast.LENGTH_LONG).show()
-
     private fun menu(m: ChatStore.Msg) {
         val items = arrayOf(getString(R.string.chat_copy), getString(R.string.chat_delete_me), getString(R.string.chat_delete_both))
         AlertDialog.Builder(this).setItems(items) { _, which ->
             when {
                 which == 0 -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("chat", ChatStore.fileOf(m.text)?.first ?: m.text))
-                which == 2 && hub.chatPeer != m.peer -> offline()
+                which == 2 && !(hub.chatPeer == m.peer) -> offline()
                 else -> {
                     if (which == 2) hub.sendText(ChatStore.deleteCommand(m))
                     ChatStore.edit(this) { it.remove(m) }

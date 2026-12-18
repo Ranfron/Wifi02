@@ -1101,6 +1101,7 @@ class TransferHub(
                 inFlightKeys.remove(source.key)
             }
             updateItem(id) { it.copy(state = FileState.FAILED, message = app.getString(R.string.msg_text_needs_connection)) }
+            ChatStore.retag(app, source.key)
         }
     }
 
@@ -1199,12 +1200,17 @@ class TransferHub(
     private val chatFlush = Runnable {
         val peer = chatPeer
         if (peer.isNotEmpty()) {
-            val waiting = ChatStore.all(app).filter { it.peer == peer && it.out && !it.sent && ChatStore.fileOf(it.text) == null }
+            val waiting = ChatStore.all(app).filter { it.peer == peer && it.out && !it.sent && it.id.startsWith("wait") }
             if (waiting.isNotEmpty()) {
                 ChatStore.edit(app) { it.removeAll(waiting.toSet()) }
                 waiting.forEach { sendText(it.text) }
             }
         }
+    }
+
+    /** Sends the messages that wait for this phone, right now. */
+    fun flushChat() {
+        main.post(chatFlush)
     }
 
     fun resumeItem(id: Long) {
@@ -1428,6 +1434,11 @@ class TransferHub(
         val ref = synchronized(lock) { refsById[id] } ?: return
         if (ref.uri != TEXT_URI && state == FileState.DONE && '/' !in name) {
             chatFile(out = true, id = "out$id-${System.currentTimeMillis()}", name = name, location = ref.uri.toString())
+        }
+        if (ref.uri == TEXT_URI && (state == FileState.FAILED || state == FileState.INTERRUPTED)) {
+            // a message that did not get through goes back to waiting and is tried again
+            ChatStore.retag(app, ref.source.key)
+            main.postDelayed(chatFlush, 3_000)
         }
         if (ref.uri == TEXT_URI && state == FileState.DONE) {
             ChatStore.markSent(app, ref.source.key)
@@ -1913,7 +1924,7 @@ class TransferHub(
         receiveReady = false
         sessionPeer = null
         sessionPeerKey = ""
-        wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
+        wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey + (if (lanMode) "/lan" else "/p2p")
     }
 
     private val linkListener = object : LinkListener {
@@ -1935,6 +1946,11 @@ class TransferHub(
                 " secure=${mutableState.value.secure} lan=$lanMode")
             if (direction == ChannelDirection.SEND) {
                 sendReady = ready
+                if (ready) {
+                    // this direction came back (maybe alone): messages that waited for it go now
+                    main.removeCallbacks(chatFlush)
+                    main.postDelayed(chatFlush, 800)
+                }
             } else {
                 receiveReady = ready
             }
@@ -1951,7 +1967,7 @@ class TransferHub(
                     ChatStore.setName(app, sessionPeerKey, peer.toString())
                     main.removeCallbacks(chatFlush)
                     main.postDelayed(chatFlush, 1_500)
-                    wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
+                    wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey + (if (lanMode) "/lan" else "/p2p")
                     // on the host the link says which token the guest used; on the guest side it is the one it sent
                     rememberPeer(peerId, peer, link?.takeIf { hostSide }?.lastAcceptedToken)
                     errorText = null
@@ -1977,7 +1993,7 @@ class TransferHub(
                     val wasConnected = sessionPeer != null
                     sessionPeer = null
                     sessionPeerKey = ""
-                    wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
+                    wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey + (if (lanMode) "/lan" else "/p2p")
                     if (wasConnected && !cancelOutRequested && !cancelInRequested) {
                         wifip2p.ui.app.transfer.LaneTuner.stumble()
                         postMessage(app.getString(R.string.msg_connection_ended))
@@ -2001,7 +2017,7 @@ class TransferHub(
             Diag.log("FAIL", detail)
             sessionPeer = null
             sessionPeerKey = ""
-            wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
+            wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey + (if (lanMode) "/lan" else "/p2p")
             sendReady = false
             receiveReady = false
             errorText = detail
@@ -2261,7 +2277,7 @@ class TransferHub(
         connectingTo = null
         sessionPeer = null
         sessionPeerKey = ""
-        wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey
+        wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey + (if (lanMode) "/lan" else "/p2p")
         sendReady = false
         receiveReady = false
         errorText = null

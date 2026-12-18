@@ -111,6 +111,14 @@ class HomeDashboard(private val activity: MainActivity, private val openSession:
         if (speed.isNotEmpty()) add(text(speed, 30f, true, Color.WHITE), 10, card)
         val hint = if (state.role != Role.NONE) R.string.home_open else R.string.home_offline_hint
         add(text(activity.getString(hint), 13f, false, 0xCCFFFFFF.toInt()), 10, card)
+        if (state.role != Role.NONE) {
+            val end = text("\u2715  " + activity.getString(R.string.home_end), 14f, true, Color.WHITE).apply {
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = box(intArrayOf(0x33FFFFFF, 0x33FFFFFF), 20)
+                setOnClickListener { hub.end() }
+            }
+            add(end, 14, card)
+        }
         add(card, 0)
 
         // three shortcuts

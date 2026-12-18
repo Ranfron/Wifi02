@@ -423,7 +423,7 @@
     <string name="live_idle">16 MB ya badi file chalte samay live speed dikhegi.</string>
     <string name="live_eta">Bacha samay %1$s</string>
     <string name="live_reports">Pichhli badi files:</string>
-    <string name="live_slow_band">2.4 GHz dheema hai. 5 GHz kaafi tez hai.</string>
+    <string name="live_slow_band">2.4 GHz dheema hai. 5 GHz lein, ya dono phone ek Wi-Fi/hotspot par rakhein (aam taur par kaafi tez).</string>
     <string name="home_connected">Jud gaya</string>
     <string name="home_connecting">Jud raha hai…</string>
     <string name="home_offline">Juda nahi hai</string>
@@ -437,4 +437,14 @@
     <string name="home_recent_files">Haal ki files</string>
     <string name="home_empty">Abhi kuch nahi. Neeche QR code se jodein.</string>
     <string name="home_last_speed">Pichhli badi file: %1$s</string>
+    <string name="home_end">Connection band karein</string>
+    <string name="live_ranking">Speed test ki ranking, sabse tez pehle:</string>
+    <string name="chat_today">Aaj</string>
+    <string name="chat_yesterday">Kal</string>
+    <string name="chat_status_on">Juda hai</string>
+    <string name="chat_status_off">Offline - judne par jayega</string>
+    <string name="chat_hint_off">Message (judne par jayega)</string>
+    <string name="chat_empty">Abhi koi message nahi. Hello bolein!</string>
+    <string name="chat_queued">line me</string>
+    <string name="chat_waiting">intezaar me</string>
 </resources>

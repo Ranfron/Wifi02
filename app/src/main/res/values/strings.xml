@@ -438,7 +438,7 @@
     <string name="live_idle">Live speed shows while a file of 16 MB or more moves.</string>
     <string name="live_eta">Time left %1$s</string>
     <string name="live_reports">Last big files:</string>
-    <string name="live_slow_band">2.4 GHz is slow. 5 GHz is much faster.</string>
+    <string name="live_slow_band">2.4 GHz is slow. Use 5 GHz, or put both phones on one Wi-Fi or hotspot (usually much faster).</string>
     <string name="home_connected">Connected</string>
     <string name="home_connecting">Connecting…</string>
     <string name="home_offline">Not connected</string>
@@ -452,4 +452,14 @@
     <string name="home_recent_files">Recent files</string>
     <string name="home_empty">Nothing yet. Connect with a QR code below.</string>
     <string name="home_last_speed">Last big file: %1$s</string>
+    <string name="home_end">Disconnect</string>
+    <string name="live_ranking">Speed test ranking, fastest first:</string>
+    <string name="chat_today">Today</string>
+    <string name="chat_yesterday">Yesterday</string>
+    <string name="chat_status_on">Connected</string>
+    <string name="chat_status_off">Offline - sent when connected</string>
+    <string name="chat_hint_off">Message (sent when connected)</string>
+    <string name="chat_empty">No messages yet. Say hello!</string>
+    <string name="chat_queued">queued</string>
+    <string name="chat_waiting">waiting</string>
 </resources>
