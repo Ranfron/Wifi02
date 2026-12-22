@@ -379,6 +379,7 @@ class SessionActivity : AppCompatActivity() {
         } else {
             hub.begin(role)
         }
+        askBluetooth()
         lastMessageId = hub.state.value.message?.id ?: 0L
         if (intent.getBooleanExtra(EXTRA_SEARCH, false) && role == Role.JOIN) {
             hub.discoverPeers()
@@ -392,6 +393,7 @@ class SessionActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (sessionStarted) hub.startBle()
         if (livePanel == null) {
             val panel = android.widget.TextView(this).apply {
                 typeface = android.graphics.Typeface.MONOSPACE
@@ -462,6 +464,43 @@ class SessionActivity : AppCompatActivity() {
     // Rendering
     // =============================================================================================
 
+    private fun askBluetooth() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val wanted = if (Build.VERSION.SDK_INT >= 31) {
+            listOf("BLUETOOTH_SCAN", "BLUETOOTH_ADVERTISE", "BLUETOOTH_CONNECT").map { "android.permission.$it" }
+                .filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        } else {
+            emptyList()
+        }
+        if (wanted.isEmpty()) bluetoothReady() else requestPermissions(wanted.toTypedArray(), 71)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 71 && grantResults.isNotEmpty() && grantResults.all { it == 0 }) bluetoothReady()
+    }
+
+    private fun bluetoothReady() {
+        val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return
+        if (adapter.isEnabled) hub.startBle()
+        else runCatching { startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+    }
+
+    private var pinDialog: android.app.AlertDialog? = null
+    private var shownPin: wifip2p.ui.app.hub.PinPrompt? = null
+
+    private fun renderPin(prompt: wifip2p.ui.app.hub.PinPrompt?) {
+        if (prompt == shownPin) return
+        shownPin = prompt
+        pinDialog?.dismiss()
+        pinDialog = null
+        if (prompt == null) return
+        val dialog = android.app.AlertDialog.Builder(this).setTitle(prompt.name).setMessage("PIN: ${prompt.code}")
+            .setCancelable(false).setNegativeButton(android.R.string.cancel) { _, _ -> hub.answerPin(false) }
+        if (prompt.incoming) dialog.setPositiveButton("Accept") { _, _ -> hub.answerPin(true) }
+        pinDialog = dialog.show()
+    }
+
     private fun render(state: HubState) {
         if (state.role == Role.NONE) {
             // ended from outside, e.g. the "Stop" button of the notification
@@ -470,6 +509,7 @@ class SessionActivity : AppCompatActivity() {
             }
             return
         }
+        renderPin(state.pin)
         val connected = state.phase == Phase.CONNECTED
         // A phone connected: show the files. When the connection ends the screen STAYS where it is: the files,
         // the list and the "add files" button do not disappear.

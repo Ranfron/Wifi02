@@ -44,6 +44,8 @@ import wifip2p.ui.app.lan.LanNetwork
 import wifip2p.ui.app.lan.LinkQuality
 import wifip2p.ui.app.lan.PhoneBook
 import wifip2p.ui.app.lan.PhoneBooks
+import wifip2p.ui.app.lan.PinPair
+import wifip2p.ui.app.lan.BlePair
 import wifip2p.ui.app.lan.TrustedAuth
 import wifip2p.ui.app.transfer.ConnectCode
 import wifip2p.ui.app.transfer.DuplexLink
@@ -222,6 +224,12 @@ class TransferHub(
     // ---- remembered phones and "nearby" ----------------------------------------------------------------------
     private val phones: PhoneBook get() = PhoneBooks.of(app)
     private var announcer: LanBeacon.Announcer? = null
+    private var pinHost: PinPair.Host? = null
+    private var pinAnswer: ((Boolean) -> Unit)? = null
+    private var pinSocket: java.io.Closeable? = null
+    private var bleHost: java.io.Closeable? = null
+    private var bleScan: java.io.Closeable? = null
+    private val bleFound = HashMap<String, Pair<android.bluetooth.BluetoothDevice, Int>>()
     private var beaconListener: LanBeacon.Listener? = null
     private var multicastLock: android.net.wifi.WifiManager.MulticastLock? = null
     private val nearbySeen = java.util.concurrent.ConcurrentHashMap<String, Pair<NearbyPhone, Long>>()
@@ -313,6 +321,14 @@ class TransferHub(
     fun end() {
         main.removeCallbacksAndMessages(null)
         stopNearbyListener()
+        stopBeacon()
+        bleHost?.let { runCatching { it.close() } }
+        bleScan?.let { runCatching { it.close() } }
+        bleHost = null
+        bleScan = null
+        bleFound.clear()
+        pinSocket?.let { runCatching { it.close() } }
+        pinSocket = null
         stopLink()
         LanNetwork.unbind(app)
         joiner?.leave()
@@ -389,7 +405,7 @@ class TransferHub(
         lanAddresses = ips
         startLink(host = true, address = null, key = "lan-host", source = LinkSource.LAN, lanNonce = nonce, security = security)
         lanReady = true
-        startBeacon(addresses, secure = pin != null)
+        startBeacon(addresses, secure = pin != null, payload = payload)
         mutableState.update {
             it.copy(
                 qr = QrInfo(
@@ -448,6 +464,7 @@ class TransferHub(
 
     fun discoverPeers() {
         val controller = p2p ?: return
+        if (connectingTo != null) return // a search now would break the connect in progress
         restartLinkAfterError()
         errorText = null
         mutableState.update { it.copy(discovering = true) }
@@ -462,7 +479,7 @@ class TransferHub(
 
     fun connectTo(peer: P2pPeer) {
         val controller = p2p ?: return
-        if (mutableState.value.role != Role.JOIN) {
+        if (mutableState.value.role != Role.JOIN || connectingTo != null) {
             return
         }
         lastPeerAddress = peer.address
@@ -630,7 +647,7 @@ class TransferHub(
 
     /** Join side: listens for phones that wait for a friend on this network and shows the ones that were paired before. */
     private fun startNearbyListener() {
-        if (!Settings.rememberPhones(app) || beaconListener != null) {
+        if (beaconListener != null) {
             return
         }
         try {
@@ -643,9 +660,10 @@ class TransferHub(
             // some phones only receive broadcasts with this lock; the list simply stays empty without it
         }
         val listener = LanBeacon.Listener { beacon, from ->
-            val phone = phones.findByShort(beacon.shortId).firstOrNull() ?: return@Listener
-            val entry = NearbyPhone(phone.deviceId, beacon.name.ifBlank { phone.name }, from, beacon.port, beacon.secure)
-            val isNew = nearbySeen.put(phone.deviceId, entry to System.currentTimeMillis())?.first != entry
+            val phone = if (Settings.rememberPhones(app)) phones.findByShort(beacon.shortId).firstOrNull() else null
+            val id = phone?.deviceId ?: ("new:" + beacon.shortId)
+            val entry = NearbyPhone(id, beacon.name.ifBlank { phone?.name.orEmpty() }, from, beacon.port, beacon.secure)
+            val isNew = nearbySeen.put(id, entry to System.currentTimeMillis())?.first != entry
             if (isNew) {
                 main.post {
                     publishNearby()
@@ -693,7 +711,7 @@ class TransferHub(
 
     private val autoJoin = Runnable {
         val s = mutableState.value
-        if (s.role == Role.JOIN && s.phase == Phase.READY && s.nearby.size == 1) {
+        if (s.role == Role.JOIN && s.phase == Phase.READY && s.nearby.size == 1 && ':' !in s.nearby[0].deviceId) {
             Diag.log("NEARBY", "auto-join ${s.nearby[0].name}")
             joinNearby(s.nearby[0].deviceId)
         }
@@ -714,7 +732,7 @@ class TransferHub(
      */
     private fun autoJoin(list: List<NearbyPhone>) {
         val state = mutableState.value
-        if (state.role != Role.JOIN || state.phase == Phase.CONNECTED || joiningQr || list.size != 1) return
+        if (state.role != Role.JOIN || state.phase == Phase.CONNECTED || joiningQr || list.size != 1 || ':' in list[0].deviceId) return
         val only = list[0]
         if (!autoTried.add(only.deviceId)) return
         main.postDelayed({
@@ -747,6 +765,10 @@ class TransferHub(
             return
         }
         val nearby = nearbySeen[deviceId]?.first ?: return
+        if (':' in deviceId) {
+            pinJoin(nearby)
+            return
+        }
         val phone = phones.get(deviceId) ?: return
         if (nearby.secure && phone.pin == null) {
             // that host wants an encrypted link and this phone never saw its certificate: only the QR code carries it
@@ -757,12 +779,100 @@ class TransferHub(
         joinLan(code, trusted = phone)
     }
 
-    /** Host side: tells the network "a phone is waiting here" - remembered phones list it, nobody else learns anything. */
-    private fun startBeacon(addresses: List<wifip2p.ui.app.lan.LanAddress>, secure: Boolean) {
-        stopBeacon()
-        if (!Settings.rememberPhones(app)) {
-            return
+    private fun askPin(name: String, code: String, answer: (Boolean) -> Unit) {
+        main.post {
+            if (sessionPeer != null) {
+                answer(false)
+            } else {
+                pinAnswer = answer
+                mutableState.update { it.copy(pin = PinPrompt(name, code, true)) }
+            }
         }
+    }
+
+    private fun pinDone() {
+        main.post { mutableState.update { if (it.pin?.incoming == true) it.copy(pin = null) else it } }
+    }
+
+    /** Bluetooth only carries the connect code (behind the PIN); files still go over Wi-Fi Direct. */
+    fun startBle() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val role = mutableState.value.role
+        runCatching {
+            if (role == Role.HOST && !lanMode && bleHost == null) {
+                bleHost = BlePair.host(app, mutableState.value.selfName) { input, output ->
+                    PinPair.serve(input, output, { mutableState.value.qr?.payload ?: error("no code") }, ::askPin, ::pinDone)
+                }
+            } else if (role == Role.JOIN && bleScan == null) {
+                bleScan = BlePair.scan(app) { device, name, psm ->
+                    val id = "ble:" + device.address
+                    bleFound[id] = device to psm
+                    val entry = NearbyPhone(id, name, device.address, 0, false)
+                    if (nearbySeen.put(id, entry to System.currentTimeMillis())?.first != entry) publishNearby()
+                }
+            }
+            Unit
+        }
+    }
+
+    /** A phone this one does not know yet: show the PIN, and join once the other side accepts. */
+    private fun pinJoin(phone: NearbyPhone) {
+        if (pinSocket != null || connectingTo != null) return
+        val myName = Build.MODEL ?: "Android"
+        val socket: java.io.Closeable
+        val talk: ((String) -> Unit) -> String?
+        val found = bleFound[phone.deviceId]
+        if (found != null && Build.VERSION.SDK_INT >= 29) {
+            val ble = runCatching { found.first.createInsecureL2capChannel(found.second) }.getOrNull() ?: return
+            socket = ble
+            talk = { onPin ->
+                runCatching {
+                    ble.connect()
+                    PinPair.exchange(ble.inputStream, ble.outputStream, myName, onPin)
+                }.also { runCatching { ble.close() } }.getOrNull()
+            }
+            main.postDelayed({ if (pinSocket === ble) runCatching { ble.close() } }, 45_000)
+        } else {
+            val tcp = java.net.Socket()
+            LanNetwork.bindTo(app, phone.address)
+            socket = tcp
+            talk = { onPin -> PinPair.request(phone.address, myName, onPin, tcp) }
+        }
+        pinSocket = socket
+        Thread {
+            val code = talk { pin ->
+                main.post { if (pinSocket === socket) mutableState.update { it.copy(pin = PinPrompt(phone.name, pin, false)) } }
+            }
+            main.post {
+                if (pinSocket !== socket) return@post
+                pinSocket = null
+                mutableState.update { it.copy(pin = null) }
+                if (code != null) {
+                    joinWithQr(code)
+                } else {
+                    LanNetwork.unbind(app)
+                    postMessage("Connect nahi hua: doosre phone ne accept nahi kiya ya jawab nahi mila")
+                }
+            }
+        }.start()
+    }
+
+    fun answerPin(yes: Boolean) {
+        val prompt = mutableState.value.pin ?: return
+        mutableState.update { it.copy(pin = null) }
+        if (prompt.incoming) {
+            pinAnswer?.invoke(yes)
+        } else if (!yes) {
+            runCatching { pinSocket?.close() }
+            pinSocket = null
+            LanNetwork.unbind(app)
+        }
+    }
+
+    /** Host side: tells the network "a phone is waiting here" - remembered phones list it, nobody else learns anything. */
+    private fun startBeacon(addresses: List<wifip2p.ui.app.lan.LanAddress>, secure: Boolean, payload: String) {
+        stopBeacon()
+        pinHost = PinPair.Host(payload, ::askPin, ::pinDone).also { it.start() }
         val targets = (addresses.mapNotNull { LanBeacon.broadcastOf(it.ip, it.prefix) } + "255.255.255.255").distinct()
         val beacon = LanBeacon.Beacon(
             TrustedAuth.shortId(Settings.deviceId(app)), mutableState.value.selfName.ifBlank { Build.MODEL ?: "Android" },
@@ -773,6 +883,8 @@ class TransferHub(
 
     private fun stopBeacon() {
         announcer?.close()
+        pinHost?.close()
+        pinHost = null
         announcer = null
     }
 
@@ -1669,6 +1781,7 @@ class TransferHub(
         }
         // from now on only a code of the current nonce is accepted
         link?.accessToken = ready.nonce
+        startBle()
         mutableState.update {
             it.copy(
                 qr = QrInfo(payload, ssid, ready.band, noteText(ready.note)),

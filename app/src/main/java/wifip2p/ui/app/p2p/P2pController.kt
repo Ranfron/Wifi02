@@ -198,7 +198,7 @@ class P2pController(context: Context, private val listener: Listener) {
 
                 override fun onFailure(reason: Int) {
                     if (reason == WifiP2pManager.BUSY && started && tries < BUSY_TRIES) {
-                        clearPending(m, ch)
+                        runCatching { m.stopPeerDiscovery(ch, NOOP) } // never cancelConnect from a search
                         if (tries == 2) freshChannel(m, ch)
                         main.postDelayed({ if (started) discoverTry(tries + 1, onResult) }, BUSY_WAIT_MS * (tries + 1))
                     } else {

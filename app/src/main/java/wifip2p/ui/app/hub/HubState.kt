@@ -92,6 +92,7 @@ data class HubState(
     val activeIn: ActiveTransfer? = null,
     val message: UiMessage? = null,
     val qr: QrInfo? = null,
+    val pin: PinPrompt? = null,
     /** The group exists but this phone does not reveal its passphrase, so no QR code can be shown. */
     val qrUnavailable: Boolean = false,
     /** The user's choice: ask for a 5 GHz group (fast) instead of the default band. */
@@ -121,6 +122,8 @@ data class HubState(
 )
 
 /** A remembered phone heard on the network: one tap joins it, no QR code. */
+data class PinPrompt(val name: String, val code: String, val incoming: Boolean)
+
 data class NearbyPhone(val deviceId: String, val name: String, val address: String, val port: Int, val secure: Boolean)
 
 val TransferItem.isFinished: Boolean
