@@ -702,9 +702,29 @@ class TransferHub(
     private fun publishNearby() {
         val list = nearbySeen.values.map { it.first }.sortedBy { it.name.lowercase() }
         mutableState.update { if (it.nearby == list) it else it.copy(nearby = list) }
+        autoJoin(list)
+    }
+
+    /** Phones already tried by themselves in this search, so that a refusal is not tried again and again. */
+    private val autoTried = HashSet<String>()
+
+    /**
+     * A paired phone shows up on the same hotspot or Wi-Fi and it is the only one: connect to it without
+     * anyone tapping. With two or more the person chooses.
+     */
+    private fun autoJoin(list: List<NearbyPhone>) {
+        val state = mutableState.value
+        if (state.role != Role.JOIN || state.phase == Phase.CONNECTED || joiningQr || list.size != 1) return
+        val only = list[0]
+        if (!autoTried.add(only.deviceId)) return
+        main.postDelayed({
+            val now = mutableState.value
+            if (now.role == Role.JOIN && now.phase != Phase.CONNECTED && !joiningQr) joinNearby(only.deviceId)
+        }, 800)
     }
 
     private fun stopNearbyListener() {
+        autoTried.clear()
         beaconListener?.close()
         beaconListener = null
         nearbySeen.clear()
@@ -1784,7 +1804,7 @@ class TransferHub(
         // Turbo: big files over several connections, and over a USB cable when it is a network. A phone with turbo
         // off tells the other one so in its HELLO, and both stay on one connection.
         val turbo = Settings.turbo(app)
-        val linkTuning = if (turbo) tuning else tuning.copy(maxLanes = 1)
+        val linkTuning = tuning.copy(maxLanes = if (turbo) 2 else 1)
         val lanes = if (turbo) {
             val dialer = AndroidLaneDialer(app)
             LaneSupport(

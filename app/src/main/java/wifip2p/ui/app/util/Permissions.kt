@@ -80,6 +80,21 @@ object Permissions {
 
 object SystemChecks {
 
+    /**
+     * True when this phone has an address on a hotspot, Wi-Fi or cable network. A phone that runs the hotspot
+     * has its Wi-Fi radio busy as the access point, so Android calls its Wi-Fi "off" although it works.
+     */
+    fun hasLocalNetwork(): Boolean = try {
+        java.net.NetworkInterface.getNetworkInterfaces().toList().any { ni ->
+            ni.isUp && !ni.isLoopback && LOCAL_NAMES.any { ni.name.startsWith(it) } &&
+                ni.inetAddresses.toList().any { it is java.net.Inet4Address && it.isSiteLocalAddress }
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    private val LOCAL_NAMES = listOf("wlan", "ap", "swlan", "softap", "eth", "rndis", "usb", "ncm")
+
     fun isWifiEnabled(context: Context): Boolean {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             ?: return false

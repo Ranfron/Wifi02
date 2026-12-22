@@ -25,6 +25,13 @@ class HomeDashboard(private val activity: MainActivity, private val openSession:
 
     private val tick = object : Runnable {
         override fun run() {
+            // while a file moves the screen stays on, so that Wi-Fi keeps its full-speed mode
+            val moving = LiveStats.out.fresh || LiveStats.incoming.fresh
+            if (moving) {
+                activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
             render()
             view.postDelayed(this, 1_000)
         }
@@ -37,6 +44,7 @@ class HomeDashboard(private val activity: MainActivity, private val openSession:
     }
 
     fun stop() {
+        activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         view.removeCallbacks(tick)
     }
 
@@ -109,7 +117,11 @@ class HomeDashboard(private val activity: MainActivity, private val openSession:
         val link = if (connected) "\u25cf\u2501\u2501\u2501\u2501\u2501\u25cf  $peer" else "\u25cf\u2508\u2508\u2508\u2508\u2508\u25cb  " + activity.getString(R.string.home_no_phone)
         add(text(activity.getString(R.string.home_this_phone) + "  " + link, 14f, false, Color.WHITE), 10, card)
         if (speed.isNotEmpty()) add(text(speed, 30f, true, Color.WHITE), 10, card)
-        val hint = if (state.role != Role.NONE) R.string.home_open else R.string.home_offline_hint
+        val hint = when {
+            state.role != Role.NONE -> R.string.home_open
+            hub.rememberedPhones().isNotEmpty() -> R.string.home_auto_hint
+            else -> R.string.home_offline_hint
+        }
         add(text(activity.getString(hint), 13f, false, 0xCCFFFFFF.toInt()), 10, card)
         if (state.role != Role.NONE) {
             val end = text("\u2715  " + activity.getString(R.string.home_end), 14f, true, Color.WHITE).apply {

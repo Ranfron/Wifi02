@@ -610,7 +610,7 @@ class SessionActivity : AppCompatActivity() {
         lastBannerKey = key
         val banner = binding.banner
         when {
-            !SystemChecks.isWifiEnabled(this) || state.phase == Phase.P2P_OFF ->
+            (!SystemChecks.isWifiEnabled(this) || state.phase == Phase.P2P_OFF) && !state.lan ->
                 showBanner(getString(R.string.banner_wifi_off), getString(R.string.open_settings)) {
                     SystemChecks.openWifiSettings(this)
                 }

@@ -170,11 +170,42 @@ class P2pController(context: Context, private val listener: Listener) {
         }
     }
 
-    fun discover(onResult: (ok: Boolean, reason: Int) -> Unit) {
+    /**
+     * BUSY means the step before has not finished inside Wi-Fi Direct. Instead of giving up, the leftovers are cleared,
+     * the wait grows with every try, and as a last resort the channel is made anew.
+     */
+    private fun clearPending(m: WifiP2pManager, ch: WifiP2pManager.Channel) {
+        try {
+            m.stopPeerDiscovery(ch, NOOP)
+            m.cancelConnect(ch, NOOP)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun freshChannel(m: WifiP2pManager, old: WifiP2pManager.Channel) {
+        if (Build.VERSION.SDK_INT >= 27) runCatching { old.close() }
+        channel = newChannel(m)
+    }
+
+    fun discover(onResult: (ok: Boolean, reason: Int) -> Unit) = discoverTry(0, onResult)
+
+    private fun discoverTry(tries: Int, onResult: (ok: Boolean, reason: Int) -> Unit) {
         val m = manager ?: return
         val ch = channel ?: return
         try {
-            m.discoverPeers(ch, action(onResult))
+            m.discoverPeers(ch, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() = onResult(true, 0)
+
+                override fun onFailure(reason: Int) {
+                    if (reason == WifiP2pManager.BUSY && started && tries < BUSY_TRIES) {
+                        clearPending(m, ch)
+                        if (tries == 2) freshChannel(m, ch)
+                        main.postDelayed({ if (started) discoverTry(tries + 1, onResult) }, BUSY_WAIT_MS * (tries + 1))
+                    } else {
+                        onResult(false, reason)
+                    }
+                }
+            })
         } catch (_: SecurityException) {
             onResult(false, WifiP2pManager.ERROR)
         }
@@ -189,11 +220,25 @@ class P2pController(context: Context, private val listener: Listener) {
         }
     }
 
-    fun connect(address: String, bandHint: Int, onResult: (ok: Boolean, reason: Int) -> Unit) {
+    fun connect(address: String, bandHint: Int, onResult: (ok: Boolean, reason: Int) -> Unit) = connectTry(address, bandHint, 0, onResult)
+
+    private fun connectTry(address: String, bandHint: Int, tries: Int, onResult: (ok: Boolean, reason: Int) -> Unit) {
         val m = manager ?: return
         val ch = channel ?: return
         try {
-            m.connect(ch, buildConnectConfig(address, bandHint), action(onResult))
+            m.connect(ch, buildConnectConfig(address, bandHint), object : WifiP2pManager.ActionListener {
+                override fun onSuccess() = onResult(true, 0)
+
+                override fun onFailure(reason: Int) {
+                    if (reason == WifiP2pManager.BUSY && started && tries < BUSY_TRIES) {
+                        clearPending(m, ch)
+                        if (tries == 2) freshChannel(m, ch)
+                        main.postDelayed({ if (started) connectTry(address, bandHint, tries + 1, onResult) }, BUSY_WAIT_MS * (tries + 1))
+                    } else {
+                        onResult(false, reason)
+                    }
+                }
+            })
         } catch (_: SecurityException) {
             onResult(false, WifiP2pManager.ERROR)
         }
@@ -456,6 +501,8 @@ class P2pController(context: Context, private val listener: Listener) {
     }
 
     private companion object {
+        const val BUSY_TRIES = 4
+        const val BUSY_WAIT_MS = 600L
         const val NO_FIVE_GHZ = -100
         const val ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 

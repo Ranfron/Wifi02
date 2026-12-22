@@ -12,8 +12,8 @@ android {
         applicationId = "wifip2p.ui.app"
         minSdk = 23
         targetSdk = 36
-        versionCode = 34
-        versionName = "1.28.0"
+        versionCode = 38
+        versionName = "1.30.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true

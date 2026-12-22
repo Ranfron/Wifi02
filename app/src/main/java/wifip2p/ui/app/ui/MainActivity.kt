@@ -187,8 +187,14 @@ class MainActivity : AppCompatActivity() {
             R.string.fast_access_on, R.string.fast_access_off
         )
 
-        val wifiOk = SystemChecks.isWifiEnabled(this)
-        showCheck(binding.ivWifi, binding.tvWifi, wifiOk, R.string.check_wifi_ok, R.string.check_wifi_off)
+        val wifiOn = SystemChecks.isWifiEnabled(this)
+        // a phone that is the hotspot is fine too, even though Android says its Wi-Fi is off
+        val hotspot = !wifiOn && SystemChecks.hasLocalNetwork()
+        val wifiOk = wifiOn || hotspot
+        showCheck(
+            binding.ivWifi, binding.tvWifi, wifiOk,
+            if (hotspot) R.string.check_hotspot_ok else R.string.check_wifi_ok, R.string.check_wifi_off
+        )
         binding.btnWifiSettings.show(!wifiOk)
 
         // Only Android 12L and older need Location for Wi-Fi Direct discovery.

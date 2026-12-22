@@ -462,4 +462,6 @@
     <string name="chat_empty">No messages yet. Say hello!</string>
     <string name="chat_queued">queued</string>
     <string name="chat_waiting">waiting</string>
+    <string name="check_hotspot_ok">Hotspot is on. Use the “Hotspot or same Wi-Fi” button.</string>
+    <string name="home_auto_hint">Paired phones on the same hotspot or Wi-Fi connect by themselves: one phone shows the code, the other taps “Search for phones instead”.</string>
 </resources>

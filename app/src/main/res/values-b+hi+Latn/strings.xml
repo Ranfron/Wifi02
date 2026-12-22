@@ -447,4 +447,6 @@
     <string name="chat_empty">Abhi koi message nahi. Hello bolein!</string>
     <string name="chat_queued">line me</string>
     <string name="chat_waiting">intezaar me</string>
+    <string name="check_hotspot_ok">Hotspot chalu hai. “Hotspot ya same Wi-Fi” button dabayein.</string>
+    <string name="home_auto_hint">Ek hi hotspot ya Wi-Fi par jude phone khud jud jaate hain: ek phone code dikhaye, doosra “Phones dhoondhein” dabaye.</string>
 </resources>

@@ -43,6 +43,7 @@ class TransferService : Service() {
     private var scope: CoroutineScope? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var backgroundLock: WifiManager.WifiLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -179,6 +180,14 @@ class TransferService : Service() {
                 setReferenceCounted(false)
                 acquire()
             }
+            if (Build.VERSION.SDK_INT >= 29) {
+                // the low-latency lock only works with the app in front and the screen on; this one covers the rest
+                @Suppress("DEPRECATION")
+                backgroundLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "WifiP2P:transfer-bg").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
         } catch (_: Exception) {
         }
     }
@@ -192,8 +201,13 @@ class TransferService : Service() {
             wifiLock?.takeIf { it.isHeld }?.release()
         } catch (_: Exception) {
         }
+        try {
+            backgroundLock?.takeIf { it.isHeld }?.release()
+        } catch (_: Exception) {
+        }
         wakeLock = null
         wifiLock = null
+        backgroundLock = null
     }
 
     companion object {

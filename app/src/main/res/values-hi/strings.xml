@@ -463,4 +463,6 @@
     <string name="chat_empty">अभी कोई संदेश नहीं। नमस्ते कहें!</string>
     <string name="chat_queued">कतार में</string>
     <string name="chat_waiting">इंतज़ार में</string>
+    <string name="check_hotspot_ok">हॉटस्पॉट चालू है। “हॉटस्पॉट या वही Wi-Fi” बटन दबाएँ।</string>
+    <string name="home_auto_hint">एक ही हॉटस्पॉट या Wi-Fi पर जुड़े फ़ोन खुद जुड़ जाते हैं: एक फ़ोन कोड दिखाए, दूसरा “फ़ोन खोजें” दबाए।</string>
 </resources>
