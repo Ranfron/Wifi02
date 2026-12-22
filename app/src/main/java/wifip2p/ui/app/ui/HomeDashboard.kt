@@ -12,10 +12,12 @@ import wifip2p.ui.app.R
 import wifip2p.ui.app.hub.ChatStore
 import wifip2p.ui.app.hub.Phase
 import wifip2p.ui.app.hub.Role
-import wifip2p.ui.app.storage.FileOpener
 import wifip2p.ui.app.transfer.LiveStats
 import wifip2p.ui.app.transferHub
 import java.util.Locale
+
+/** Set when the person chose Bluetooth: only then is it asked for. */
+var useBluetooth = false
 
 /** Top of the home screen: the link to the other phone, then everything that works without one. */
 class HomeDashboard(private val activity: MainActivity, private val openSession: () -> Unit) {
@@ -83,6 +85,10 @@ class HomeDashboard(private val activity: MainActivity, private val openSession:
     private fun chats(peer: String?) =
         activity.startActivity(Intent(activity, ChatActivity::class.java).putExtra("peer", peer))
 
+    private fun pick(title: String, first: String, second: String, onPick: (Int) -> Unit) {
+        AlertDialog.Builder(activity).setTitle(title).setItems(arrayOf(first, second)) { _, i -> onPick(i) }.show()
+    }
+
     private fun render() {
         val hub = activity.transferHub()
         val state = hub.state.value
@@ -133,41 +139,31 @@ class HomeDashboard(private val activity: MainActivity, private val openSession:
         }
         add(card, 0)
 
-        // three shortcuts
-        val tiles = LinearLayout(activity)
-        fun tile(count: Int?, label: Int, onTap: () -> Unit) {
-            val t = text((count?.toString() ?: "\u2197") + "\n" + activity.getString(label), 14f, true).apply {
-                gravity = android.view.Gravity.CENTER
-                background = quiet()
-                setPadding(dp(6), dp(14), dp(6), dp(14))
+        fun big(label: String, top: Int, onTap: () -> Unit) {
+            add(com.google.android.material.button.MaterialButton(activity).apply {
+                text = label
+                textSize = 17f
+                isAllCaps = false
+                cornerRadius = dp(20)
+                minHeight = dp(64)
                 setOnClickListener { onTap() }
-            }
-            tiles.addView(t, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(6) })
+            }, top)
         }
-        tile(all.map { it.peer }.distinct().size, R.string.chat_list) { chats(null) }
-        tile(null, R.string.home_history) { activity.startActivity(Intent(activity, HistoryActivity::class.java)) }
-        tile(paired.size, R.string.home_paired) {
-            val dialog = AlertDialog.Builder(activity).setTitle(R.string.home_paired)
-            if (paired.isEmpty()) dialog.setMessage(R.string.rejoin_none) else dialog.setItems(paired.map { it.name }.toTypedArray(), null)
-            dialog.show()
-        }
-        add(tiles)
-        if (last != null) add(text(activity.getString(R.string.home_last_speed, last), 13f))
-
-        // readable without any connection
-        val talks = all.associateBy { it.peer }.values.sortedByDescending { it.time }.take(3)
-        if (talks.isNotEmpty()) add(text(activity.getString(R.string.home_recent_chats), 17f, true), 20)
-        for (m in talks) {
-            row(ChatStore.name(activity, m.peer), ChatStore.fileOf(m.text)?.first ?: m.text) { chats(m.peer) }
-        }
-        val files = all.filter { ChatStore.fileOf(it.text) != null }.takeLast(4).reversed()
-        if (files.isNotEmpty()) add(text(activity.getString(R.string.home_recent_files), 17f, true), 20)
-        for (m in files) {
-            val (name, location) = ChatStore.fileOf(m.text) ?: continue
-            row(name, (if (m.out) "\u2b06 " else "\u2b07 ") + ChatStore.name(activity, m.peer)) {
-                FileOpener.open(activity, location, name)
+        big("Wi-Fi Direct", 16) {
+            pick("Wi-Fi Direct", "Bluetooth", "QR code") { way ->
+                if (way == 0) {
+                    useBluetooth = true
+                    activity.open(Role.JOIN)
+                } else {
+                    pick("QR code", "Show QR", "Scan QR") {
+                        useBluetooth = false
+                        activity.open(if (it == 0) Role.HOST else Role.JOIN)
+                    }
+                }
             }
         }
-        if (all.isEmpty()) add(text(activity.getString(R.string.home_empty), 14f), 20)
+        big("Hotspot", 8) { useBluetooth = false; activity.open(Role.HOST, lan = true) }
+        big("USB cable", 8) { useBluetooth = false; activity.open(Role.HOST, lan = true, usb = true) }
+        big(activity.getString(R.string.chat_list), 24) { activity.startActivity(Intent(activity, ChatListActivity::class.java)) }
     }
 }

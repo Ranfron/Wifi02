@@ -1,5 +1,5 @@
 # Builds a release APK in GitHub Actions.
-# GitHub -> Actions -> "Build APK" -> Run workflow -> download "WifiP2P" (a zip with WifiP2P.apk inside).
+# GitHub -> Actions -> "Build APK" -> Run workflow -> download "ExplorerPro-release-apk".
 name: Build APK
 
 on:
@@ -31,14 +31,79 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleRelease
 
-      - name: Name the APK
-        run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/release/*.apk dist/WifiP2P.apk
-
       - name: Upload release APK
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: WifiP2P
-          path: dist/WifiP2P.apk
+          name: ExplorerPro-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+  # Runs the unit tests and the colour contrast check. It does not block the APK build above,
+  # so a failing test shows here without stopping a build you are waiting for.
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Unit tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Colour contrast check
+        run: python3 docs/tools/contrast_check.py
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/
+          if-no-files-found: ignore
+
+  # Builds the release APK with R8 (code shrinking) switched on. It does not block anything: it only shows whether the
+  # shrunk build still compiles, which has to be known before R8 can become the default for releases.
+  minified:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Build minified release APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleRelease -Pminify=true
+
+      - name: Upload minified APK and R8 mapping
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ExplorerPro-minified-apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error

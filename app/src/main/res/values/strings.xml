@@ -464,5 +464,9 @@
     <string name="chat_queued">queued</string>
     <string name="chat_waiting">waiting</string>
     <string name="check_hotspot_ok">Hotspot is on. Use the “Hotspot or same Wi-Fi” button.</string>
-    <string name="home_auto_hint">Paired phones on the same hotspot or Wi-Fi connect by themselves: one phone shows the code, the other taps “Search for phones instead”.</string>
+    <string name="home_auto_hint">Hotspot: press the hotspot button on both phones, then tap a name.</string>
+    <string name="pin_ask">Check that the other phone shows this number, then accept.</string>
+    <string name="pin_wait">Waiting for the other phone to accept.</string>
+    <string name="pin_accept">Accept</string>
+    <string name="ble_waiting">On the other phone also press Wi-Fi Direct, then Bluetooth. Its name will appear here; tap it.</string>
 </resources>

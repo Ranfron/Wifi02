@@ -98,6 +98,9 @@ class MainActivity : AppCompatActivity() {
         dashboard = board
         (binding.btnHistory.parent as android.view.ViewGroup).addView(board.view, 0, android.view.ViewGroup.LayoutParams(-1, -2))
         binding.btnHistory.visibility = android.view.View.GONE
+        // replaced by the three buttons of the dashboard
+        listOf(binding.btnShowQr, binding.btnScanQr, binding.btnSearchPhones, binding.btnLanQr, binding.btnUsbQr)
+            .forEach { it.visibility = android.view.View.GONE }
         binding.btnSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         binding.btnSetup.setOnClickListener { permissionFlow.ensure() }
 
@@ -121,7 +124,6 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         dashboard?.start()
         refreshChecks()
-        startPulse()
         // what the USB cable is doing, from the moment it is plugged in (no connection needed)
         usbMonitor = UsbMonitor(this) { renderUsb(it) }.also { it.start() }
     }
@@ -147,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvUsbStatus.isClickable = state != UsbState.NONE && state != UsbState.NETWORK
     }
 
-    private fun open(role: Role, search: Boolean = false, lan: Boolean = false, usb: Boolean = false) {
+    fun open(role: Role, search: Boolean = false, lan: Boolean = false, usb: Boolean = false) {
         pendingRole = role
         pendingSearch = search
         pendingLan = lan

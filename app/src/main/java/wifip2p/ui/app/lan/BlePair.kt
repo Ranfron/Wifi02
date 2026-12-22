@@ -42,7 +42,7 @@ object BlePair {
             while (true) {
                 val socket = runCatching { server.accept() }.getOrNull() ?: break
                 val timeout = Runnable { runCatching { socket.close() } }
-                main.postDelayed(timeout, 45_000)
+                main.postDelayed(timeout, 60_000)
                 runCatching {
                     serve(socket.inputStream, socket.outputStream)
                     Thread.sleep(1_000) // let the answer leave before closing

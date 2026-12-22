@@ -327,6 +327,7 @@ class TransferHub(
         bleHost = null
         bleScan = null
         bleFound.clear()
+        bleLobby = false
         pinSocket?.let { runCatching { it.close() } }
         pinSocket = null
         stopLink()
@@ -406,13 +407,10 @@ class TransferHub(
         startLink(host = true, address = null, key = "lan-host", source = LinkSource.LAN, lanNonce = nonce, security = security)
         lanReady = true
         startBeacon(addresses, secure = pin != null, payload = payload)
-        if (!lanCableOnly) startNearbyListener() // hotspot: every phone announces and listens
+        startNearbyListener() // hotspot: every phone announces and listens
         mutableState.update {
             it.copy(
-                qr = if (!lanCableOnly) null else QrInfo(
-                    payload, ips.joinToString(" / "), Band.AUTO,
-                    app.getString(if (pin != null) R.string.qr_lan_note_secure else R.string.qr_lan_note)
-                ),
+                qr = null, // hotspot and cable: tap a name
                 qrUnavailable = false,
                 hostBusy = null
             )
@@ -763,7 +761,7 @@ class TransferHub(
 
     /** One tap on a nearby phone: joins it with the proof of the earlier pairing instead of a QR code. */
     fun joinNearby(deviceId: String) {
-        val lobby = lanMode && !lanCableOnly && mutableState.value.role == Role.HOST
+        val lobby = lanMode && mutableState.value.role == Role.HOST
         if (mutableState.value.role != Role.JOIN && !lobby) return
         val nearby = nearbySeen[deviceId]?.first ?: return
         val phone = if (':' in deviceId) null else phones.get(deviceId)
@@ -779,7 +777,7 @@ class TransferHub(
 
     private val directTried = HashSet<String>()
     private val lobbyReturn = Runnable {
-        if (lanMode && !lanCableOnly && sessionPeer == null && mutableState.value.role != Role.NONE) restartLobby()
+        if (lanMode && sessionPeer == null && mutableState.value.role != Role.NONE) restartLobby()
     }
 
     /** This phone tapped the other one: it stops waiting and dials. */
@@ -830,16 +828,24 @@ class TransferHub(
         main.post { mutableState.update { if (it.pin?.incoming == true) it.copy(pin = null) else it } }
     }
 
-    /** Bluetooth only carries the connect code (behind the PIN); files still go over Wi-Fi Direct. */
+    private var bleLobby = false
+
+    /**
+     * Bluetooth only carries the connect code (behind the PIN); files still go over Wi-Fi Direct.
+     * A phone that has not tapped anyone yet is visible and searching at the same time.
+     */
     fun startBle() {
-        if (Build.VERSION.SDK_INT < 29) return
+        if (Build.VERSION.SDK_INT < 29 || lanMode || sessionPeer != null || connectingTo != null) return
         val role = mutableState.value.role
+        if (role == Role.NONE) return
         runCatching {
-            if (role == Role.HOST && !lanMode && bleHost == null) {
-                bleHost = BlePair.host(app, mutableState.value.selfName) { input, output ->
-                    PinPair.serve(input, output, { mutableState.value.qr?.payload ?: error("no code") }, ::askPin, ::pinDone)
+            if (bleHost == null) {
+                bleHost = BlePair.host(app, mutableState.value.selfName.ifBlank { Build.MODEL ?: "Phone" }) { input, output ->
+                    PinPair.serve(input, output, ::codeForBle, ::askPin, ::pinDone)
                 }
-            } else if (role == Role.JOIN && !lanMode && bleScan == null) {
+            }
+            if (role == Role.JOIN && bleScan == null) {
+                bleLobby = true
                 bleScan = BlePair.scan(app) { device, name, psm ->
                     val id = "ble:" + device.address
                     bleFound[id] = device to psm
@@ -849,6 +855,34 @@ class TransferHub(
             }
             Unit
         }
+    }
+
+    /** Runs on the Bluetooth thread after "Accept": this phone becomes the receiver and hands out its code. */
+    private fun codeForBle(): String {
+        main.post { becomeHost() }
+        repeat(60) {
+            Thread.sleep(250)
+            mutableState.value.qr?.payload?.let { return it }
+        }
+        error("no code")
+    }
+
+    private fun becomeHost() {
+        if (mutableState.value.role != Role.JOIN) return
+        bleScan?.let { runCatching { it.close() } }
+        bleScan = null
+        stopNearbyListener()
+        mutableState.update { it.copy(role = Role.HOST) }
+        groupAttempts = 0
+        ensureHostGroup()
+        publish()
+    }
+
+    private fun closeBle() {
+        bleScan?.let { runCatching { it.close() } }
+        bleHost?.let { runCatching { it.close() } }
+        bleScan = null
+        bleHost = null
     }
 
     /** A phone this one does not know yet: show the PIN, and join once the other side accepts. */
@@ -867,7 +901,7 @@ class TransferHub(
                     PinPair.exchange(ble.inputStream, ble.outputStream, myName, onPin)
                 }.also { runCatching { ble.close() } }.getOrNull()
             }
-            main.postDelayed({ if (pinSocket === ble) runCatching { ble.close() } }, 45_000)
+            main.postDelayed({ if (pinSocket === ble) runCatching { ble.close() } }, 60_000)
         } else {
             val tcp = java.net.Socket()
             LanNetwork.bindTo(app, phone.address)
@@ -885,6 +919,7 @@ class TransferHub(
                 mutableState.update { it.copy(pin = null) }
                 if (code != null) {
                     becomeGuest()
+                    if (phone.deviceId.startsWith("ble:")) closeBle() // no searching while files move
                     joinWithQr(code)
                 } else {
                     LanNetwork.unbind(app)
@@ -1000,7 +1035,8 @@ class TransferHub(
      * a joining phone goes back to "scan or search". Nothing is lost: unfinished files stay resumable.
      */
     fun disconnect() {
-        if (lanMode && !lanCableOnly) {
+        if (bleLobby) main.postDelayed({ startBle() }, 1_500)
+        if (lanMode) {
             restartLobby()
             return
         }
@@ -2170,7 +2206,7 @@ class TransferHub(
                     sessionPeer = null
                     sessionPeerKey = ""
                     wifip2p.ui.app.transfer.LaneTuner.link = sessionPeerKey + (if (lanMode) "/lan" else "/p2p")
-                    if (wasConnected && lanMode && !lanCableOnly) {
+                    if (wasConnected && lanMode) {
                         main.removeCallbacks(lobbyReturn)
                         main.postDelayed(lobbyReturn, 5_000) // the other phone left
                     }

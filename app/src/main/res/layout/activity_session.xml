@@ -390,6 +390,14 @@
                     android:paddingBottom="8dp"
                     android:visibility="gone" />
 
+                <wifip2p.ui.app.ui.RadarView
+                    android:id="@+id/radar"
+                    android:layout_width="match_parent"
+                    android:layout_height="168dp"
+                    android:layout_marginTop="16dp"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone" />
+
                 <TextView
                     android:id="@+id/tvEmpty"
                     android:layout_width="match_parent"

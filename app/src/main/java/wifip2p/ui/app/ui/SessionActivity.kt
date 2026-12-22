@@ -187,6 +187,9 @@ class SessionActivity : AppCompatActivity() {
 
         binding.rvPeers.layoutManager = LinearLayoutManager(this)
         binding.rvPeers.adapter = peerAdapter
+        listOf(binding.rvPeers, binding.rvTransfers).forEach {
+            (it.itemAnimator as? androidx.recyclerview.widget.SimpleItemAnimator)?.supportsChangeAnimations = false
+        }
         // Status, tabs, the QR code / phone search, hints and the summary are the HEADER of the list: they scroll
         // with the files, so a big font or a small screen can never squeeze the list or make blocks overlap.
         binding.rvTransfers.layoutManager = LinearLayoutManager(this)
@@ -372,16 +375,15 @@ class SessionActivity : AppCompatActivity() {
         val lanWanted = intent.getBooleanExtra(EXTRA_LAN, false)
         // a session that is already up is not started again, but the screen must still follow it
         val up = running.role != Role.NONE && running.lan == lanWanted &&
-            (running.role == role || (lanWanted && !intent.getBooleanExtra(EXTRA_USB, false)))
+            (running.role == role || useBluetooth || (lanWanted && !intent.getBooleanExtra(EXTRA_USB, false)))
         if (!up) {
             if (role == Role.HOST && lanWanted) {
-                // hotspot / same Wi-Fi / cable: no Wi-Fi Direct group. With EXTRA_USB the code offers the cable only.
                 hub.beginLanHost(cableOnly = intent.getBooleanExtra(EXTRA_USB, false))
             } else {
                 hub.begin(role)
             }
         }
-        askBluetooth()
+        if (useBluetooth) askBluetooth()
         lastMessageId = hub.state.value.message?.id ?: 0L
         if (!up && intent.getBooleanExtra(EXTRA_SEARCH, false) && role == Role.JOIN) {
             hub.discoverPeers()
@@ -395,7 +397,7 @@ class SessionActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (sessionStarted) hub.startBle()
+        if (sessionStarted && useBluetooth) hub.startBle()
         if (livePanel == null) {
             val panel = android.widget.TextView(this).apply {
                 typeface = android.graphics.Typeface.MONOSPACE
@@ -488,7 +490,7 @@ class SessionActivity : AppCompatActivity() {
         else runCatching { startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
     }
 
-    private var pinDialog: android.app.AlertDialog? = null
+    private var pinDialog: androidx.appcompat.app.AlertDialog? = null
     private var shownPin: wifip2p.ui.app.hub.PinPrompt? = null
 
     private fun renderPin(prompt: wifip2p.ui.app.hub.PinPrompt?) {
@@ -497,9 +499,17 @@ class SessionActivity : AppCompatActivity() {
         pinDialog?.dismiss()
         pinDialog = null
         if (prompt == null) return
-        val dialog = android.app.AlertDialog.Builder(this).setTitle(prompt.name).setMessage("PIN: ${prompt.code}")
+        val number = android.widget.TextView(this).apply {
+            text = prompt.code.chunked(3).joinToString(" ")
+            textSize = 44f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER
+            setTextColor(getColor(R.color.brand_primary))
+        }
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(prompt.name)
+            .setMessage(if (prompt.incoming) R.string.pin_ask else R.string.pin_wait).setView(number)
             .setCancelable(false).setNegativeButton(android.R.string.cancel) { _, _ -> hub.answerPin(false) }
-        if (prompt.incoming) dialog.setPositiveButton("Accept") { _, _ -> hub.answerPin(true) }
+        if (prompt.incoming) dialog.setPositiveButton(R.string.pin_accept) { _, _ -> hub.answerPin(true) }
         pinDialog = dialog.show()
     }
 
@@ -510,6 +520,12 @@ class SessionActivity : AppCompatActivity() {
                 finish()
             }
             return
+        }
+        if (shownPhase != state.phase) {
+            shownPhase = state.phase
+            android.transition.TransitionManager.beginDelayedTransition(
+                binding.root as android.view.ViewGroup, android.transition.AutoTransition().setDuration(180)
+            )
         }
         renderPin(state.pin)
         val connected = state.phase == Phase.CONNECTED
@@ -534,8 +550,19 @@ class SessionActivity : AppCompatActivity() {
         renderSessionArea(state, connected)
         renderQr(state)
         renderTransfers(state)
+        renderRadar(state)
         showMessage(state)
     }
+
+    private var shownPhase: Phase? = null
+
+    private fun renderRadar(state: HubState) {
+        val searching = binding.tvEmpty.visibility == android.view.View.VISIBLE &&
+            (state.discovering || (state.lan && state.role == Role.HOST) || (useBluetooth && state.role == Role.JOIN))
+        binding.radar.show(searching)
+        binding.tvEmpty.setCompoundDrawablesRelativeWithIntrinsicBounds(0, if (searching) 0 else R.drawable.ic_empty_signal, 0, 0)
+    }
+
 
     private fun renderStatus(state: HubState) {
         val title: String
@@ -722,6 +749,7 @@ class SessionActivity : AppCompatActivity() {
         binding.tvEmpty.show((!host || (state.lan && state.qr == null)) && shown.isEmpty() && state.phase != Phase.CONNECTING)
         binding.tvEmpty.setText(
             when {
+                useBluetooth && !host -> R.string.ble_waiting
                 state.lan && host -> R.string.lobby_waiting
                 state.discovering -> R.string.empty_searching
                 else -> R.string.empty_join

@@ -128,6 +128,7 @@ class ChatActivity : AppCompatActivity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             addView(head)
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(resumeBar)
             addView(bar)
         })
     }
@@ -175,7 +176,34 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
+    private val resumeBar by lazy {
+        com.google.android.material.button.MaterialButton(this).apply {
+            isAllCaps = false
+            visibility = View.GONE
+        }
+    }
+
+    /** Files for this phone that stopped half way: they continue from where they were. */
+    private fun refreshResume() {
+        hub.loadRecords { records ->
+            val name = ChatStore.name(this, peer())
+            val stopped = records.unfinished.filter {
+                it.outgoing && it.state != wifip2p.ui.app.transfer.FileState.ACTIVE &&
+                    it.state != wifip2p.ui.app.transfer.FileState.QUEUED &&
+                    (if (online()) !it.ownedByOtherPhone else it.peerName == name)
+            }
+            resumeBar.visibility = if (stopped.isEmpty()) View.GONE else View.VISIBLE
+            resumeBar.text = "\u21bb Resume (${stopped.size})"
+            resumeBar.setOnClickListener {
+                AlertDialog.Builder(this).setTitle("Resume").setItems(stopped.map { it.name }.toTypedArray()) { _, i ->
+                    if (online()) hub.resume(stopped[i].key) else offline()
+                }.show()
+            }
+        }
+    }
+
     private fun show() {
+        refreshResume()
         val who = peer()
         val on = online()
         shownStatus = on.toString()

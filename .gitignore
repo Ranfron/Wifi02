@@ -4,3 +4,11 @@
 /.idea
 /build
 /app/release/
+build/
+.gradle/
+local.properties
+.idea/
+captures/
+.DS_Store
+*.keystore.properties
+# Signing keys must not live in git: keep them in CI secrets.

@@ -55,6 +55,8 @@ class PeerAdapter(
         val peer = getItem(position)
         val binding = holder.binding
         binding.tvPeerName.text = peer.name
+        val initial = peer.name.trim()
+        binding.tvPeerAvatar.text = if (initial.isEmpty()) "?" else String(Character.toChars(initial.codePointAt(0))).uppercase()
         binding.tvPeerStatus.setText(
             when (peer.status) {
                 WifiP2pDevice.AVAILABLE -> R.string.peer_available

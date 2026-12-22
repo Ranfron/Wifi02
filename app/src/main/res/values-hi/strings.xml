@@ -465,5 +465,9 @@
     <string name="chat_queued">कतार में</string>
     <string name="chat_waiting">इंतज़ार में</string>
     <string name="check_hotspot_ok">हॉटस्पॉट चालू है। “हॉटस्पॉट या वही Wi-Fi” बटन दबाएँ।</string>
-    <string name="home_auto_hint">एक ही हॉटस्पॉट या Wi-Fi पर जुड़े फ़ोन खुद जुड़ जाते हैं: एक फ़ोन कोड दिखाए, दूसरा “फ़ोन खोजें” दबाए।</string>
+    <string name="home_auto_hint">हॉटस्पॉट: दोनों फ़ोन पर हॉटस्पॉट बटन दबाएँ, फिर नाम पर टैप करें।</string>
+    <string name="pin_ask">दूसरे फ़ोन पर यही नंबर दिखे तो स्वीकार करें।</string>
+    <string name="pin_wait">दूसरे फ़ोन के स्वीकार करने का इंतज़ार है।</string>
+    <string name="pin_accept">स्वीकार करें</string>
+    <string name="ble_waiting">दूसरे फ़ोन पर भी Wi-Fi Direct, फिर Bluetooth दबाएँ। उसका नाम यहाँ आएगा, उस पर टैप करें।</string>
 </resources>
