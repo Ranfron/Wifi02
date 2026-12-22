@@ -319,7 +319,8 @@
     <string name="settings_turbo_hint">Big files are sent over several connections at once, and over a USB cable when USB tethering is on. Takes effect at the next connection.</string>
 
     <!-- Same network: hotspot / same Wi-Fi / USB cable -->
-    <string name="lan_show_qr">Hotspot or same Wi-Fi: show QR</string>
+    <string name="lan_show_qr">Hotspot or same Wi-Fi: connect</string>
+    <string name="lobby_waiting">Press this hotspot button on the other phone too. Its name will appear here; tap it.</string>
     <string name="qr_lan_note">Both phones must be on the same hotspot or Wi-Fi (or joined by a USB cable). Scan this code with the other phone. For speed set the hotspot to 5 GHz: 2.4 GHz is slow.</string>
     <string name="lan_no_network">No hotspot or Wi-Fi network found. Switch on this phone\'s hotspot, or connect to the same Wi-Fi as the other phone. The code appears by itself.</string>
     <string name="lan_not_same_network">This phone is not on the same network as the code. Join the same hotspot or Wi-Fi first, then scan again. On a USB cable this phone must get an address on the cable too: it needs USB Ethernet support (Android 15 has it).</string>

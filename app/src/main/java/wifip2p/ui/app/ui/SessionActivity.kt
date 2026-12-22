@@ -369,19 +369,21 @@ class SessionActivity : AppCompatActivity() {
         }
         sessionStarted = true
         val running = hub.state.value
-        if (running.role == role && running.lan == intent.getBooleanExtra(EXTRA_LAN, false) && running.role != Role.NONE) {
-            // coming back to a session that is already up (from the home screen): nothing to start again
-            return
-        }
-        if (role == Role.HOST && intent.getBooleanExtra(EXTRA_LAN, false)) {
-            // hotspot / same Wi-Fi / cable: no Wi-Fi Direct group. With EXTRA_USB the code offers the cable only.
-            hub.beginLanHost(cableOnly = intent.getBooleanExtra(EXTRA_USB, false))
-        } else {
-            hub.begin(role)
+        val lanWanted = intent.getBooleanExtra(EXTRA_LAN, false)
+        // a session that is already up is not started again, but the screen must still follow it
+        val up = running.role != Role.NONE && running.lan == lanWanted &&
+            (running.role == role || (lanWanted && !intent.getBooleanExtra(EXTRA_USB, false)))
+        if (!up) {
+            if (role == Role.HOST && lanWanted) {
+                // hotspot / same Wi-Fi / cable: no Wi-Fi Direct group. With EXTRA_USB the code offers the cable only.
+                hub.beginLanHost(cableOnly = intent.getBooleanExtra(EXTRA_USB, false))
+            } else {
+                hub.begin(role)
+            }
         }
         askBluetooth()
         lastMessageId = hub.state.value.message?.id ?: 0L
-        if (intent.getBooleanExtra(EXTRA_SEARCH, false) && role == Role.JOIN) {
+        if (!up && intent.getBooleanExtra(EXTRA_SEARCH, false) && role == Role.JOIN) {
             hub.discoverPeers()
         }
         lifecycleScope.launch {
@@ -688,8 +690,8 @@ class SessionActivity : AppCompatActivity() {
             return
         }
         val host = state.role == Role.HOST
-        binding.rowJoin.show(!host)
-        binding.rowMode.show(host && Build.VERSION.SDK_INT >= 29)
+        binding.rowJoin.show(!host && !state.lan)
+        binding.rowMode.show(host && !state.lan && Build.VERSION.SDK_INT >= 29)
         binding.tvMode.setText(
             when {
                 !state.fastMode -> R.string.mode_compat
@@ -712,14 +714,15 @@ class SessionActivity : AppCompatActivity() {
         if (tuning.isNotEmpty()) binding.toolbar.subtitle = tuning
 
         val nearby = state.nearby.map { P2pPeer(it.name, NEARBY_PREFIX + it.deviceId, NEARBY_STATUS) }
-        val shown = if (host) emptyList() else nearby + state.peers
+        val shown = if (host && !state.lan) emptyList() else nearby + state.peers
         val peers = shown.isNotEmpty()
         binding.rvPeers.show(peers)
         peerAdapter.submitList(shown)
 
-        binding.tvEmpty.show(!host && shown.isEmpty() && state.phase != Phase.CONNECTING)
+        binding.tvEmpty.show((!host || (state.lan && state.qr == null)) && shown.isEmpty() && state.phase != Phase.CONNECTING)
         binding.tvEmpty.setText(
             when {
+                state.lan && host -> R.string.lobby_waiting
                 state.discovering -> R.string.empty_searching
                 else -> R.string.empty_join
             }
