@@ -96,7 +96,33 @@ class MainActivity : AppCompatActivity() {
             open(now.role, lan = now.lan)
         }
         dashboard = board
-        (binding.btnHistory.parent as android.view.ViewGroup).addView(board.view, 0, android.view.ViewGroup.LayoutParams(-1, -2))
+        val panel = binding.connectPanel
+        panel.slot.addView(board.view)
+        fun unfold(box: View, open: Boolean) {
+            android.transition.TransitionManager.beginDelayedTransition(binding.root as android.view.ViewGroup)
+            box.show(open)
+        }
+        panel.cardDirect.setOnClickListener {
+            val opening = panel.boxDirect.visibility != View.VISIBLE
+            unfold(panel.boxDirect, opening)
+            // the card changes shape as it opens
+            val corner = (if (opening) 36 else 24) * resources.displayMetrics.density
+            android.animation.ValueAnimator.ofFloat(panel.cardDirect.radius, corner).apply {
+                addUpdateListener { panel.cardDirect.radius = it.animatedValue as Float }
+            }.start()
+            if (!opening) panel.boxQr.show(false)
+            panel.chevron.animate().rotation(if (opening) 180f else 0f)
+        }
+        listOf(panel.cardDirect, panel.tileBt, panel.tileQr, panel.cardHotspot, panel.cardUsb, panel.cardChats)
+            .forEach { it.springPress() }
+        panel.tileBt.show(android.os.Build.VERSION.SDK_INT >= 29)
+        panel.tileBt.setOnClickListener { useBluetooth = true; open(Role.JOIN) }
+        panel.tileQr.setOnClickListener { unfold(panel.boxQr, panel.boxQr.visibility != View.VISIBLE) }
+        panel.btnQrShow.setOnClickListener { useBluetooth = false; open(Role.HOST) }
+        panel.btnQrScan.setOnClickListener { useBluetooth = false; open(Role.JOIN) }
+        panel.cardHotspot.setOnClickListener { useBluetooth = false; open(Role.HOST, lan = true) }
+        panel.cardUsb.setOnClickListener { useBluetooth = false; open(Role.HOST, lan = true, usb = true) }
+        panel.cardChats.setOnClickListener { startActivity(Intent(this, ChatListActivity::class.java)) }
         binding.btnHistory.visibility = android.view.View.GONE
         // replaced by the three buttons of the dashboard
         listOf(binding.btnShowQr, binding.btnScanQr, binding.btnSearchPhones, binding.btnLanQr, binding.btnUsbQr)

@@ -26,6 +26,7 @@
 
                 <!-- Signal rings around a phone: the one moving element of the app -->
                 <FrameLayout
+                    android:visibility="gone"
                     android:layout_width="240dp"
                     android:layout_height="240dp"
                     android:layout_gravity="end|bottom"
@@ -134,6 +135,12 @@
                         android:text="@string/main_subtitle"
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="@color/white" />
+
+                    <wifip2p.ui.app.ui.BeamView
+                        android:layout_width="match_parent"
+                        android:layout_height="172dp"
+                        android:layout_marginTop="12dp"
+                        android:importantForAccessibility="no" />
 
                 </LinearLayout>
             </FrameLayout>
@@ -270,6 +277,10 @@
                     android:text="@string/home_section_connect"
                     android:textAppearance="?attr/textAppearanceTitleMedium"
                     android:textColor="?attr/colorOnSurface" />
+
+                <include
+                    android:id="@+id/connectPanel"
+                    layout="@layout/layout_connect" />
 
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/btnShowQr"

@@ -85,10 +85,6 @@ class HomeDashboard(private val activity: MainActivity, private val openSession:
     private fun chats(peer: String?) =
         activity.startActivity(Intent(activity, ChatActivity::class.java).putExtra("peer", peer))
 
-    private fun pick(title: String, first: String, second: String, onPick: (Int) -> Unit) {
-        AlertDialog.Builder(activity).setTitle(title).setItems(arrayOf(first, second)) { _, i -> onPick(i) }.show()
-    }
-
     private fun render() {
         val hub = activity.transferHub()
         val state = hub.state.value
@@ -137,33 +133,7 @@ class HomeDashboard(private val activity: MainActivity, private val openSession:
             }
             add(end, 14, card)
         }
-        add(card, 0)
+        if (state.role != Role.NONE) add(card, 0) // nothing to report while idle
 
-        fun big(label: String, top: Int, onTap: () -> Unit) {
-            add(com.google.android.material.button.MaterialButton(activity).apply {
-                text = label
-                textSize = 17f
-                isAllCaps = false
-                cornerRadius = dp(20)
-                minHeight = dp(64)
-                setOnClickListener { onTap() }
-            }, top)
-        }
-        big("Wi-Fi Direct", 16) {
-            pick("Wi-Fi Direct", "Bluetooth", "QR code") { way ->
-                if (way == 0) {
-                    useBluetooth = true
-                    activity.open(Role.JOIN)
-                } else {
-                    pick("QR code", "Show QR", "Scan QR") {
-                        useBluetooth = false
-                        activity.open(if (it == 0) Role.HOST else Role.JOIN)
-                    }
-                }
-            }
-        }
-        big("Hotspot", 8) { useBluetooth = false; activity.open(Role.HOST, lan = true) }
-        big("USB cable", 8) { useBluetooth = false; activity.open(Role.HOST, lan = true, usb = true) }
-        big(activity.getString(R.string.chat_list), 24) { activity.startActivity(Intent(activity, ChatListActivity::class.java)) }
     }
 }

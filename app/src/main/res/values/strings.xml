@@ -469,4 +469,19 @@
     <string name="pin_wait">Waiting for the other phone to accept.</string>
     <string name="pin_accept">Accept</string>
     <string name="ble_waiting">On the other phone also press Wi-Fi Direct, then Bluetooth. Its name will appear here; tap it.</string>
+    <string name="wd_sub">Phone to phone, no internet</string>
+    <string name="bt_sub">Finds phones by itself</string>
+    <string name="qr_sub">Show or scan</string>
+    <string name="qr_show">Show QR</string>
+    <string name="qr_scan">Scan QR</string>
+    <string name="hs_sub">Tap a name</string>
+    <string name="usb_sub">Fastest, by wire</string>
+    <string name="chats_sub">Messages and files by phone</string>
+    <string name="no_chats">No chats yet</string>
+    <string name="no_chats_hint">Connect a phone to start one.</string>
+    <string name="wifi_direct" translatable="false">Wi-Fi Direct</string>
+    <string name="bluetooth" translatable="false">Bluetooth</string>
+    <string name="qr_code" translatable="false">QR code</string>
+    <string name="hotspot" translatable="false">Hotspot</string>
+    <string name="usb_cable" translatable="false">USB cable</string>
 </resources>

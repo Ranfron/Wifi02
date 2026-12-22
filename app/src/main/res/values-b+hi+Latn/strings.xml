@@ -454,4 +454,14 @@
     <string name="pin_wait">Doosre phone ke Accept karne ka intezaar hai.</string>
     <string name="pin_accept">Accept karein</string>
     <string name="ble_waiting">Doosre phone par bhi Wi-Fi Direct, phir Bluetooth dabayein. Uska naam yahan aayega, us par tap karein.</string>
+    <string name="wd_sub">Bina internet, phone se phone</string>
+    <string name="bt_sub">Phone apne aap dikhenge</string>
+    <string name="qr_sub">Dikhayein ya scan karein</string>
+    <string name="qr_show">QR dikhayein</string>
+    <string name="qr_scan">Scan karein</string>
+    <string name="hs_sub">Naam par tap karein</string>
+    <string name="usb_sub">Sabse tez, taar se</string>
+    <string name="chats_sub">Har phone ke message aur files</string>
+    <string name="no_chats">Abhi koi chat nahi</string>
+    <string name="no_chats_hint">Shuru karne ke liye phone jodein.</string>
 </resources>

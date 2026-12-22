@@ -62,7 +62,7 @@ class ChatListActivity : AppCompatActivity() {
         shown = talks.hashCode()
         list.removeAllViews()
         if (talks.isEmpty()) {
-            list.addView(text(getString(R.string.chat_empty), 15f).apply {
+            list.addView(text(getString(R.string.no_chats) + "\n" + getString(R.string.no_chats_hint), 16f).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(24), dp(64), dp(24), 0)
             })
@@ -103,6 +103,7 @@ class ChatListActivity : AppCompatActivity() {
                 .setNegativeButton(android.R.string.cancel, null).show()
             true
         }
+        line.springPress()
         return line
     }
 }
