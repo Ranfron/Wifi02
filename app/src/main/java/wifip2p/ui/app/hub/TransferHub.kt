@@ -1287,7 +1287,11 @@ class TransferHub(
         }
         val source = TextSendSource(text, System.currentTimeMillis())
         // while files are going out, a text would wait behind them: send it on the note connection
-        if ((mutableState.value.activeOut != null || text == stopCommand) && runner.sendNote("M${source.key}\n$text")) {
+        // (any file still waiting or moving, also in the gap between two files)
+        val filesGoing = mutableState.value.items.any {
+            it.direction == Direction.OUT && it.preview == null && (it.state == FileState.QUEUED || it.state == FileState.ACTIVE)
+        }
+        if ((filesGoing || text == stopCommand) && runner.sendNote("M${source.key}\n$text")) {
             if (!text.startsWith("::wfp-")) {
                 ChatStore.add(app, ChatStore.Msg(source.key, sessionPeerKey, true, source.sentText, System.currentTimeMillis(), false))
             }

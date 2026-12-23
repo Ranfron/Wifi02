@@ -111,4 +111,7 @@
     <color name="dir_receive_card">#FFF1FBF5</color>
     <color name="on_dir_send">#FFFFFFFF</color>
     <color name="on_dir_receive">#FFFFFFFF</color>
+    <color name="chat_sheet">#ECF0FB</color>
+    <color name="window_top">#E4EBFF</color>
+    <color name="window_bottom">#FAFBFF</color>
 </resources>

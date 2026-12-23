@@ -73,7 +73,7 @@ class ChatActivity : AppCompatActivity() {
 
     private fun quiet(radius: Int) = GradientDrawable().apply {
         cornerRadius = dp(radius).toFloat()
-        setColor(0x22808080)
+        setColor(getColor(R.color.card_bg))
     }
 
     private fun flat(label: String, onTap: () -> Unit) = TextView(this).apply {
@@ -95,22 +95,32 @@ class ChatActivity : AppCompatActivity() {
         status = TextView(this).apply { textSize = 13f }
         val head = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
+            background = getDrawable(R.drawable.bg_header)
+            setPadding(dp(12), dp(10), dp(8), dp(10))
+            addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(name)
                 addView(status)
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(flat(getString(R.string.chat_list)) { choose() })
-            addView(flat(getString(R.string.chat_clear)) { askClear() })
+            addView(flat(getString(R.string.chat_list)) { choose() }.apply { setTextColor(getColor(R.color.action_fg)) })
+            addView(flat(getString(R.string.chat_clear)) { askClear() }.apply { setTextColor(getColor(R.color.action_fg)) })
         }
         column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(8), dp(4), dp(8))
+            setPadding(dp(10), dp(8), dp(10), dp(12))
         }
-        scroll = ScrollView(this).apply { addView(column) }
+        scroll = ScrollView(this).apply {
+            addView(column)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(28).toFloat()
+                setColor(getColor(R.color.chat_sheet))
+            }
+            clipToOutline = true
+        }
         input = EditText(this).apply {
             maxLines = 5
-            background = quiet(24)
+            background = null
             setPadding(dp(16), dp(10), dp(16), dp(10))
         }
         val attach = flat("\ud83d\udcce") { if (online()) picker.launch(arrayOf("*/*")) else offline() }
@@ -121,12 +131,14 @@ class ChatActivity : AppCompatActivity() {
             setTextColor(0xFFFFFFFF.toInt())
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0xFF0E8C7A.toInt())
+                setColor(getColor(R.color.action_bg))
             }
             setOnClickListener { sendNow() }
         }
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
+            background = quiet(30) // one capsule for clip, text and send
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             addView(attach)
             addView(input, LinearLayout.LayoutParams(0, -2, 1f))
             addView(send, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(8) })
@@ -136,7 +148,7 @@ class ChatActivity : AppCompatActivity() {
             fitsSystemWindows = true
             setPadding(dp(12), dp(8), dp(12), dp(8))
             addView(head)
-            addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8); bottomMargin = dp(8) })
             addView(resumeBar)
             addView(bar)
         })
@@ -211,14 +223,31 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
+    private var shownCount = -1
+    private val avatar by lazy {
+        TextView(this).apply {
+            textSize = 19f
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(getColor(R.color.action_fg))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(getColor(R.color.action_badge))
+            }
+        }
+    }
+
     private fun show() {
         refreshResume()
         val who = peer()
         val on = online()
         shownStatus = on.toString()
         name.text = if (who.isEmpty()) getString(R.string.chat_title) else ChatStore.name(this, who)
+        avatar.text = name.text.toString().take(1).uppercase()
+        name.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        name.setTextColor(getColor(R.color.action_fg))
         status.text = if (on) "\u25cf " + getString(R.string.chat_status_on) else "\u25cb " + getString(R.string.chat_status_off)
-        status.setTextColor(if (on) 0xFF0E8C7A.toInt() else 0xFF888888.toInt())
+        status.setTextColor(if (on) 0xFF7CFFCB.toInt() else 0xCCFFFFFF.toInt())
         input.hint = getString(if (on) R.string.chat_hint else R.string.chat_hint_off)
         column.removeAllViews()
         (live.parent as? android.view.ViewGroup)?.removeView(live)
@@ -232,6 +261,7 @@ class ChatActivity : AppCompatActivity() {
                 setPadding(0, dp(48), 0, 0)
             })
         }
+        var previous: Boolean? = null
         for (m in messages) {
             val d = day(m.time)
             if (d != lastDay) {
@@ -249,10 +279,18 @@ class ChatActivity : AppCompatActivity() {
             }
             column.addView(bubble(m, time.format(Date(m.time)), on), LinearLayout.LayoutParams(-2, -2).apply {
                 gravity = if (m.out) Gravity.END else Gravity.START
-                topMargin = dp(4)
+                topMargin = dp(if (previous == m.out) 3 else 10) // one sender's run stays together
                 if (m.out) marginStart = dp(48) else marginEnd = dp(48)
             })
+            previous = m.out
         }
+        // only a message that just arrived pops in
+        if (shownCount in 0 until messages.size) column.getChildAt(column.childCount - 1)?.apply {
+            scaleX = 0.85f
+            scaleY = 0.85f
+            animate().scaleX(1f).scaleY(1f).setInterpolator(android.view.animation.OvershootInterpolator()).start()
+        }
+        shownCount = messages.size
         column.addView(live)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
@@ -350,14 +388,15 @@ class ChatActivity : AppCompatActivity() {
             text = clock + mark
             if (ink != null) setTextColor(0xB3FFFFFF.toInt()) else alpha = 0.65f
         }
-        val big = dp(18).toFloat()
-        val small = dp(4).toFloat()
+        val big = dp(22).toFloat()
+        val small = dp(6).toFloat()
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(6))
+            setPadding(dp(14), dp(9), dp(14), dp(7))
             background = GradientDrawable().apply {
                 cornerRadii = if (m.out) floatArrayOf(big, big, big, big, small, small, big, big) else floatArrayOf(big, big, big, big, big, big, small, small)
-                setColor(if (m.out) 0xFF0E8C7A.toInt() else 0x22808080)
+                setColor(getColor(if (m.out) R.color.action_bg else R.color.card_bg))
+                if (!m.out) setStroke(dp(1), getColor(R.color.card_stroke))
             }
             addView(body)
             addView(meta)

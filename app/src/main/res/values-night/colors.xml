@@ -82,4 +82,7 @@
     <color name="dir_receive_card">#FF10241A</color>
     <color name="on_dir_send">#FF2B1A5E</color>
     <color name="on_dir_receive">#FF06301A</color>
+    <color name="chat_sheet">#111625</color>
+    <color name="window_top">#151C36</color>
+    <color name="window_bottom">#0B0E17</color>
 </resources>

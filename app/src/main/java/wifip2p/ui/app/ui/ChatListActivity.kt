@@ -41,7 +41,11 @@ class ChatListActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             fitsSystemWindows = true
         }
-        root.addView(text(getString(R.string.chat_list), 26f, true).apply { setPadding(dp(20), dp(16), dp(20), dp(8)) })
+        root.addView(text(getString(R.string.chat_list), 26f, true).apply {
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            background = getDrawable(R.drawable.bg_header)
+            setTextColor(getColor(R.color.action_fg))
+        }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(10), dp(6), dp(10), dp(6)) })
         root.addView(ScrollView(this).apply { addView(list) })
         setContentView(root)
     }

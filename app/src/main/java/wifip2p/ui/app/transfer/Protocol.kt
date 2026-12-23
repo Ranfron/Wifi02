@@ -96,6 +96,7 @@ object Protocol {
     fun complementOf(role: Int): Int? = when (role) {
         ROLE_SENDER -> ROLE_RECEIVER
         ROLE_RECEIVER -> ROLE_SENDER
+        ROLE_CONTROL -> ROLE_CONTROL
         else -> null
     }
 }

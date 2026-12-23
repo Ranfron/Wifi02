@@ -1,625 +1,177 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
+<?xml version="1.0" ?><LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
-        android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        app:navigationIcon="@drawable/ic_arrow_back"
-        app:navigationIconTint="?attr/colorOnSurface"
-        app:subtitleTextAppearance="@style/TextAppearance.App.BodySmall"
-        app:titleTextAppearance="@style/TextAppearance.App.TitleLarge" />
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" app:navigationIcon="@drawable/ic_arrow_back" app:navigationIconTint="@color/action_fg" app:subtitleTextAppearance="@style/TextAppearance.App.BodySmall" app:titleTextAppearance="@style/TextAppearance.App.TitleLarge" android:background="@drawable/bg_header" android:theme="@style/ThemeOverlay.Material3.Dark.ActionBar" app:titleTextColor="@color/action_fg" app:subtitleTextColor="@color/action_fg" android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:layout_marginTop="6dp" android:layout_marginBottom="6dp"/>
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
 
         <!-- Everything above the files scrolls WITH the list, so nothing can squeeze it or overlap it. llHeader is moved into the list (ConcatAdapter) when the screen starts. -->
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvTransfers"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp"
-            android:overScrollMode="never" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvTransfers" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingTop="8dp" android:paddingBottom="8dp" android:overScrollMode="never" android:layoutAnimation="@anim/list_in"/>
 
-        <LinearLayout
-            android:id="@+id/llHeader"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+        <LinearLayout android:id="@+id/llHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
 
-            <include
-                android:id="@+id/banner"
-                layout="@layout/layout_banner"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+            <include android:id="@+id/banner" layout="@layout/layout_banner" android:layout_width="match_parent" android:layout_height="wrap_content"/>
 
             <!-- What is happening right now -->
 
-            <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.App.Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="4dp"
-                android:layout_marginEnd="16dp">
+            <com.google.android.material.card.MaterialCardView style="@style/Widget.App.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginTop="4dp" android:layout_marginEnd="16dp">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
 
-                        <ImageView
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:background="@drawable/bg_step_idle"
-                            android:importantForAccessibility="no"
-                            android:padding="11dp"
-                            android:src="@drawable/ic_swap_horiz"
-                            app:tint="?attr/colorPrimary" />
+                        <ImageView android:layout_width="44dp" android:layout_height="44dp" android:background="@drawable/bg_step_idle" android:importantForAccessibility="no" android:padding="11dp" android:src="@drawable/ic_swap_horiz" app:tint="?attr/colorPrimary"/>
 
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="14dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:layout_weight="1" android:orientation="vertical">
 
-                            <TextView
-                                android:id="@+id/tvStatusTitle"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:textAppearance="@style/TextAppearance.App.TileTitle"
-                                android:textColor="?attr/colorOnSurface" />
+                            <TextView android:id="@+id/tvStatusTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="@style/TextAppearance.App.TileTitle" android:textColor="?attr/colorOnSurface"/>
 
-                            <TextView
-                                android:id="@+id/tvStatusDetail"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurfaceVariant" />
+                            <TextView android:id="@+id/tvStatusDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
 
                             <!-- Turbo: how many connections the last big file used, or the USB cable hint -->
-                            <TextView
-                                android:id="@+id/tvTurbo"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textColor="?attr/colorPrimary"
-                                android:visibility="gone" />
+                            <TextView android:id="@+id/tvTurbo" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorPrimary" android:visibility="gone"/>
 
                             <!-- Same-network mode: the Wi-Fi band and rate of this phone's connection -->
-                            <TextView
-                                android:id="@+id/tvLink"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textColor="?attr/colorOnSurfaceVariant"
-                                android:visibility="gone" />
+                            <TextView android:id="@+id/tvLink" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant" android:visibility="gone"/>
 
                             <!-- Link speed test: raw speed of the connection, no disk and no checksum -->
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnLinkTest"
-                                style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/linktest_button"
-                                android:visibility="gone" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/btnLinkTest" style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/linktest_button" android:visibility="gone"/>
                         </LinearLayout>
                     </LinearLayout>
 
-                    <com.google.android.material.progressindicator.LinearProgressIndicator
-                        android:id="@+id/progressBusy"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:indeterminate="true"
-                        android:visibility="gone"
-                        app:trackCornerRadius="4dp"
-                        app:trackThickness="6dp" />
+                    <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/progressBusy" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:indeterminate="true" android:visibility="gone" app:trackCornerRadius="4dp" app:trackThickness="6dp"/>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <!-- Not connected: choose between connecting and the files. Files can be picked at any time. -->
 
-            <com.google.android.material.button.MaterialButtonToggleGroup
-                android:id="@+id/tabGroup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginEnd="16dp"
-                android:visibility="gone"
-                app:selectionRequired="true"
-                app:singleSelection="true">
+            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/tabGroup" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginTop="8dp" android:layout_marginEnd="16dp" android:visibility="gone" app:selectionRequired="true" app:singleSelection="true" android:background="@drawable/bg_search" android:padding="4dp">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tabConnect"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:checked="true"
-                    android:text="@string/session_tab_connect" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/tabConnect" style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:checked="true" android:text="@string/session_tab_connect"/>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tabFiles"
-                    style="?attr/materialButtonOutlinedStyle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/session_tab_files" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/tabFiles" style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/session_tab_files"/>
             </com.google.android.material.button.MaterialButtonToggleGroup>
 
             <!-- Unfinished files: one line, tap to open the list -->
 
-            <LinearLayout
-                android:id="@+id/cardUnfinished"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="vertical"
-                android:visibility="gone">
+            <LinearLayout android:id="@+id/cardUnfinished" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="vertical" android:visibility="gone">
 
-                <LinearLayout
-                    android:id="@+id/rowUnfinishedHeader"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:minHeight="48dp"
-                    android:orientation="horizontal"
-                    android:paddingStart="20dp"
-                    android:paddingEnd="16dp">
+                <LinearLayout android:id="@+id/rowUnfinishedHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="?attr/selectableItemBackground" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:minHeight="48dp" android:orientation="horizontal" android:paddingStart="20dp" android:paddingEnd="16dp">
 
-                    <TextView
-                        android:id="@+id/tvUnfinishedTitle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:textAppearance="?attr/textAppearanceTitleSmall"
-                        android:textColor="?attr/colorOnSurface" />
+                    <TextView android:id="@+id/tvUnfinishedTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textAppearance="?attr/textAppearanceTitleSmall" android:textColor="?attr/colorOnSurface"/>
 
-                    <ImageView
-                        android:id="@+id/ivUnfinishedChevron"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_expand_more"
-                        app:tint="?attr/colorOnSurfaceVariant" />
+                    <ImageView android:id="@+id/ivUnfinishedChevron" android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" android:src="@drawable/ic_expand_more" app:tint="?attr/colorOnSurfaceVariant"/>
                 </LinearLayout>
 
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvUnfinished"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:nestedScrollingEnabled="false"
-                    android:visibility="gone" />
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvUnfinished" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" android:visibility="gone" android:layoutAnimation="@anim/list_in"/>
 
-                <TextView
-                    android:id="@+id/tvUnfinishedMore"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingStart="20dp"
-                    android:paddingTop="4dp"
-                    android:paddingEnd="20dp"
-                    android:paddingBottom="4dp"
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:visibility="gone" />
+                <TextView android:id="@+id/tvUnfinishedMore" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="20dp" android:paddingTop="4dp" android:paddingEnd="20dp" android:paddingBottom="4dp" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant" android:visibility="gone"/>
             </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingBottom="16dp"
-                android:id="@+id/svConnect">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="16dp" android:id="@+id/svConnect">
 
                 <!-- The QR "ticket": a gradient card with the code on a pure white plate, so every camera can read it -->
 
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardQr"
-                    style="@style/Widget.App.Card.Gradient"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginEnd="16dp"
-                    android:visibility="gone">
+                <com.google.android.material.card.MaterialCardView android:id="@+id/cardQr" style="@style/Widget.App.Card.Gradient" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginTop="12dp" android:layout_marginEnd="16dp" android:visibility="gone">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_ticket"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical"
-                        android:paddingStart="20dp"
-                        android:paddingTop="18dp"
-                        android:paddingEnd="20dp"
-                        android:paddingBottom="14dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/bg_ticket" android:gravity="center_horizontal" android:orientation="vertical" android:paddingStart="20dp" android:paddingTop="18dp" android:paddingEnd="20dp" android:paddingBottom="14dp">
 
-                        <TextView
-                            android:id="@+id/tvQrCaption"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center"
-                            android:textAppearance="?attr/textAppearanceTitleSmall"
-                            android:textColor="@color/white" />
+                        <TextView android:id="@+id/tvQrCaption" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textAppearance="?attr/textAppearanceTitleSmall" android:textColor="@color/white"/>
 
-                        <FrameLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:background="@drawable/bg_plate_qr"
-                            android:padding="14dp">
+                        <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:background="@drawable/bg_plate_qr" android:padding="14dp">
 
-                            <ImageView
-                                android:id="@+id/ivQr"
-                                android:layout_width="240dp"
-                                android:layout_height="240dp"
-                                android:contentDescription="@string/qr_content_description"
-                                android:scaleType="fitCenter" />
+                            <ImageView android:id="@+id/ivQr" android:layout_width="240dp" android:layout_height="240dp" android:contentDescription="@string/qr_content_description" android:scaleType="fitCenter"/>
                         </FrameLayout>
 
-                        <TextView
-                            android:id="@+id/tvQrNetwork"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:alpha="0.88"
-                            android:gravity="center"
-                            android:textAppearance="?attr/textAppearanceBodySmall"
-                            android:textColor="@color/white" />
+                        <TextView android:id="@+id/tvQrNetwork" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:alpha="0.88" android:gravity="center" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="@color/white"/>
 
-                        <TextView
-                            android:id="@+id/tvQrNote"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:alpha="0.88"
-                            android:gravity="center"
-                            android:textAppearance="?attr/textAppearanceBodySmall"
-                            android:textColor="@color/white" />
+                        <TextView android:id="@+id/tvQrNote" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:alpha="0.88" android:gravity="center" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="@color/white"/>
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnLowBand"
-                            style="@style/Widget.App.Button.Text.OnGradient"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="center_horizontal"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/low_band_button"
-                            android:visibility="gone" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btnLowBand" style="@style/Widget.App.Button.Text.OnGradient" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:layout_marginTop="4dp" android:text="@string/low_band_button" android:visibility="gone"/>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <!-- Host: which Wi-Fi band the group uses -->
 
-                <LinearLayout
-                    android:id="@+id/rowMode"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginEnd="16dp"
-                    android:background="@drawable/bg_panel_soft"
-                    android:orientation="vertical"
-                    android:padding="14dp"
-                    android:visibility="gone">
+                <LinearLayout android:id="@+id/rowMode" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginTop="12dp" android:layout_marginEnd="16dp" android:background="@drawable/bg_panel_soft" android:orientation="vertical" android:padding="14dp" android:visibility="gone">
 
-                    <TextView
-                        android:id="@+id/tvMode"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
+                    <TextView android:id="@+id/tvMode" android:layout_width="match_parent" android:layout_height="wrap_content" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"/>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnMode"
-                        style="@style/Widget.App.Button.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="-12dp" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnMode" style="@style/Widget.App.Button.Text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="-12dp"/>
                 </LinearLayout>
 
                 <!-- Joining phone: scan (best) or search -->
 
-                <LinearLayout
-                    android:id="@+id/rowJoin"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginTop="12dp"
-                    android:layout_marginEnd="16dp"
-                    android:orientation="vertical"
-                    android:visibility="gone">
+                <LinearLayout android:id="@+id/rowJoin" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginTop="12dp" android:layout_marginEnd="16dp" android:orientation="vertical" android:visibility="gone">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnScan"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="56dp"
-                        android:text="@string/scan_qr"
-                        app:icon="@drawable/ic_camera"
-                        app:iconGravity="textStart"
-                        app:iconPadding="10dp" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnScan" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:text="@string/scan_qr" app:icon="@drawable/ic_camera" app:iconGravity="textStart" app:iconPadding="10dp"/>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSearch"
-                        style="@style/Widget.App.Button.Tonal"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="56dp"
-                        android:layout_marginTop="10dp"
-                        android:text="@string/search_devices"
-                        app:icon="@drawable/ic_search"
-                        app:iconGravity="textStart"
-                        app:iconPadding="10dp" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnSearch" style="@style/Widget.App.Button.Tonal" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:layout_marginTop="10dp" android:text="@string/search_devices" app:icon="@drawable/ic_search" app:iconGravity="textStart" app:iconPadding="10dp"/>
                 </LinearLayout>
 
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvPeers"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:clipToPadding="false"
-                    android:nestedScrollingEnabled="false"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="8dp"
-                    android:visibility="gone" />
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvPeers" android:layout_width="match_parent" android:layout_height="wrap_content" android:clipToPadding="false" android:nestedScrollingEnabled="false" android:paddingTop="12dp" android:paddingBottom="8dp" android:visibility="gone" android:layoutAnimation="@anim/list_in"/>
 
-                <wifip2p.ui.app.ui.RadarView
-                    android:id="@+id/radar"
-                    android:layout_width="match_parent"
-                    android:layout_height="168dp"
-                    android:layout_marginTop="16dp"
-                    android:importantForAccessibility="no"
-                    android:visibility="gone" />
+                <wifip2p.ui.app.ui.RadarView android:id="@+id/radar" android:layout_width="match_parent" android:layout_height="168dp" android:layout_marginTop="16dp" android:importantForAccessibility="no" android:visibility="gone"/>
 
-                <TextView
-                    android:id="@+id/tvEmpty"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:drawablePadding="14dp"
-                    android:drawableTint="?attr/colorOutline"
-                    android:drawableTop="@drawable/ic_empty_signal"
-                    android:gravity="center"
-                    android:padding="24dp"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:visibility="gone" />
+                <TextView android:id="@+id/tvEmpty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:drawablePadding="14dp" android:drawableTint="?attr/colorOutline" android:drawableTop="@drawable/ic_empty_signal" android:gravity="center" android:padding="24dp" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant" android:visibility="gone"/>
             </LinearLayout>
 
             <!-- No phone connected: files can still be picked, they wait here -->
 
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardOffline"
-                style="@style/Widget.App.Card.Tonal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginEnd="16dp"
-                android:visibility="gone">
+            <com.google.android.material.card.MaterialCardView android:id="@+id/cardOffline" style="@style/Widget.App.Card.Tonal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginTop="8dp" android:layout_marginEnd="16dp" android:visibility="gone">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="14dp"
-                    android:paddingTop="10dp"
-                    android:paddingEnd="6dp"
-                    android:paddingBottom="10dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="14dp" android:paddingTop="10dp" android:paddingEnd="6dp" android:paddingBottom="10dp">
 
-                    <ImageView
-                        android:layout_width="36dp"
-                        android:layout_height="36dp"
-                        android:background="@drawable/bg_badge_send"
-                        android:importantForAccessibility="no"
-                        android:padding="8dp"
-                        android:src="@drawable/ic_schedule"
-                        app:tint="@color/dir_send" />
+                    <ImageView android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_badge_send" android:importantForAccessibility="no" android:padding="8dp" android:src="@drawable/ic_schedule" app:tint="@color/dir_send"/>
 
-                    <TextView
-                        android:id="@+id/tvOfflineText"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="?attr/colorOnSurface" />
+                    <TextView android:id="@+id/tvOfflineText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurface"/>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnOfflineConnect"
-                        style="@style/Widget.App.Button.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/offline_connect" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnOfflineConnect" style="@style/Widget.App.Button.Text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/offline_connect"/>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <!-- How many files go out (violet) and come in (green) -->
 
-            <LinearLayout
-                android:id="@+id/rowSummary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingTop="10dp"
-                android:paddingEnd="16dp"
-                android:visibility="gone">
+            <LinearLayout android:id="@+id/rowSummary" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingStart="16dp" android:paddingTop="10dp" android:paddingEnd="16dp" android:visibility="gone">
 
-                <LinearLayout
-                    android:id="@+id/pillOut"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_pill_send"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="10dp"
-                    android:paddingTop="5dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="5dp">
+                <LinearLayout android:id="@+id/pillOut" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_pill_send" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingTop="5dp" android:paddingEnd="12dp" android:paddingBottom="5dp">
 
-                    <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_arrow_up"
-                        app:tint="@color/dir_send" />
+                    <ImageView android:layout_width="16dp" android:layout_height="16dp" android:importantForAccessibility="no" android:src="@drawable/ic_arrow_up" app:tint="@color/dir_send"/>
 
-                    <TextView
-                        android:id="@+id/tvSummaryOut"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:textAppearance="?attr/textAppearanceLabelLarge"
-                        android:textColor="@color/dir_send" />
+                    <TextView android:id="@+id/tvSummaryOut" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:textAppearance="?attr/textAppearanceLabelLarge" android:textColor="@color/dir_send"/>
                 </LinearLayout>
 
-                <LinearLayout
-                    android:id="@+id/pillIn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_pill_receive"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="10dp"
-                    android:paddingTop="5dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="5dp">
+                <LinearLayout android:id="@+id/pillIn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:background="@drawable/bg_pill_receive" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingTop="5dp" android:paddingEnd="12dp" android:paddingBottom="5dp">
 
-                    <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_arrow_down"
-                        app:tint="@color/dir_receive" />
+                    <ImageView android:layout_width="16dp" android:layout_height="16dp" android:importantForAccessibility="no" android:src="@drawable/ic_arrow_down" app:tint="@color/dir_receive"/>
 
-                    <TextView
-                        android:id="@+id/tvSummaryIn"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:textAppearance="?attr/textAppearanceLabelLarge"
-                        android:textColor="@color/dir_receive" />
+                    <TextView android:id="@+id/tvSummaryIn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:textAppearance="?attr/textAppearanceLabelLarge" android:textColor="@color/dir_receive"/>
                 </LinearLayout>
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/tvSessionEmpty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:drawablePadding="14dp"
-                android:drawableTint="?attr/colorOutline"
-                android:drawableTop="@drawable/ic_empty_transfer"
-                android:gravity="center"
-                android:padding="32dp"
-                android:text="@string/session_empty"
-                android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="?attr/colorOnSurfaceVariant" />
+            <TextView android:id="@+id/tvSessionEmpty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center" android:drawablePadding="14dp" android:drawableTint="?attr/colorOutline" android:drawableTop="@drawable/ic_empty_transfer" android:gravity="center" android:padding="32dp" android:text="@string/session_empty" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
         </LinearLayout>
     </FrameLayout>
 
     <!-- Live progress stays in view above the buttons -->
 
-    <include
-        android:id="@+id/cardOut"
-        layout="@layout/layout_transfer_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+    <include android:id="@+id/cardOut" layout="@layout/layout_transfer_card" android:layout_width="match_parent" android:layout_height="wrap_content"/>
 
-    <include
-        android:id="@+id/cardIn"
-        layout="@layout/layout_transfer_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+    <include android:id="@+id/cardIn" layout="@layout/layout_transfer_card" android:layout_width="match_parent" android:layout_height="wrap_content"/>
 
     <!-- The file that arrived last, for a few seconds -->
 
-    <include
-        android:id="@+id/cardDrop"
-        layout="@layout/layout_drop_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+    <include android:id="@+id/cardDrop" layout="@layout/layout_drop_card" android:layout_width="match_parent" android:layout_height="wrap_content"/>
 
     <!-- Always in thumb reach: leave, or pick files -->
 
-    <LinearLayout
-        android:id="@+id/rowBottom"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_bottom_bar"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingTop="14dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="16dp">
+    <LinearLayout android:id="@+id/rowBottom" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="@drawable/bg_bottom_bar" android:orientation="horizontal" android:paddingStart="16dp" android:paddingTop="14dp" android:paddingEnd="16dp" android:paddingBottom="16dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnDisconnect"
-            style="@style/Widget.App.Button.Outlined"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minHeight="56dp"
-            android:text="@string/disconnect"
-            android:visibility="gone" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnDisconnect" style="@style/Widget.App.Button.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="56dp" android:text="@string/disconnect" android:visibility="gone"/>
 
         <!-- Text / link / clipboard to the other phone: no question on either side -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSendText"
-            style="@style/Widget.App.Button.Outlined"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="56dp"
-            android:minHeight="56dp"
-            android:layout_marginStart="10dp"
-            android:contentDescription="@string/send_text"
-            app:icon="@drawable/ic_text_snippet"
-            app:iconGravity="textStart"
-            app:iconPadding="0dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnSendText" style="@style/Widget.App.Button.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="56dp" android:minHeight="56dp" android:layout_marginStart="10dp" android:contentDescription="@string/send_text" app:icon="@drawable/ic_text_snippet" app:iconGravity="textStart" app:iconPadding="0dp"/>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSendFiles"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:minHeight="56dp"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
-            android:text="@string/send_files"
-            android:textColor="@color/on_dir_send"
-            app:backgroundTint="@color/dir_send"
-            app:iconTint="@color/on_dir_send"
-            app:icon="@drawable/ic_upload"
-            app:iconGravity="textStart"
-            app:iconPadding="10dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnSendFiles" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="56dp" android:layout_marginStart="10dp" android:layout_weight="1" android:text="@string/send_files" android:textColor="@color/on_dir_send" app:backgroundTint="@color/dir_send" app:iconTint="@color/on_dir_send" app:icon="@drawable/ic_upload" app:iconGravity="textStart" app:iconPadding="10dp"/>
     </LinearLayout>
 </LinearLayout>

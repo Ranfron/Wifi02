@@ -1,6 +1,6 @@
 <?xml version="1.0" ?><LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" app:navigationIcon="@drawable/ic_arrow_back" app:navigationIconTint="?attr/colorOnSurface" app:title="@string/settings_title" app:titleTextAppearance="@style/TextAppearance.App.TitleLarge"/>
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" app:navigationIcon="@drawable/ic_arrow_back" app:navigationIconTint="@color/action_fg" app:title="@string/settings_title" app:titleTextAppearance="@style/TextAppearance.App.TitleLarge" android:background="@drawable/bg_header" android:theme="@style/ThemeOverlay.Material3.Dark.ActionBar" app:titleTextColor="@color/action_fg" app:subtitleTextColor="@color/action_fg" android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:layout_marginTop="6dp" android:layout_marginBottom="6dp"/>
 
     <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
 

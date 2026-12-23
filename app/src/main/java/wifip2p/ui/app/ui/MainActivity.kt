@@ -96,6 +96,13 @@ class MainActivity : AppCompatActivity() {
             open(now.role, lan = now.lan)
         }
         dashboard = board
+        binding.tvHeroTitle.apply {
+            post {
+                paint.shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
+                    0xFFFFFFFF.toInt(), 0xFF66E9FF.toInt(), android.graphics.Shader.TileMode.CLAMP)
+                invalidate()
+            }
+        }
         val panel = binding.connectPanel
         panel.slot.addView(board.view)
         fun unfold(box: View, open: Boolean) {

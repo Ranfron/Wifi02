@@ -1,86 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
+<?xml version="1.0" ?><LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/toolbar"
-        android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        app:navigationIcon="@drawable/ic_arrow_back"
-        app:navigationIconTint="?attr/colorOnSurface"
-        app:title="@string/history_title"
-        app:titleTextAppearance="@style/TextAppearance.App.TitleLarge" />
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" app:navigationIcon="@drawable/ic_arrow_back" app:navigationIconTint="@color/action_fg" app:title="@string/history_title" app:titleTextAppearance="@style/TextAppearance.App.TitleLarge" android:background="@drawable/bg_header" android:theme="@style/ThemeOverlay.Material3.Dark.ActionBar" app:titleTextColor="@color/action_fg" app:subtitleTextColor="@color/action_fg" android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:layout_marginTop="6dp" android:layout_marginBottom="6dp"/>
 
     <!-- Two segments; the chosen one is highlighted -->
-    <com.google.android.material.button.MaterialButtonToggleGroup
-        android:id="@+id/toggleTabs"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="16dp"
-        app:checkedButton="@+id/btnTabUnfinished"
-        app:selectionRequired="true"
-        app:singleSelection="true">
+    <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/toggleTabs" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:layout_marginTop="8dp" android:layout_marginEnd="16dp" app:checkedButton="@+id/btnTabUnfinished" app:selectionRequired="true" app:singleSelection="true" android:background="@drawable/bg_search" android:padding="4dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTabUnfinished"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/tab_unfinished" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnTabUnfinished" style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/tab_unfinished"/>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnTabHistory"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/tab_history" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btnTabHistory" style="?attr/materialButtonOutlinedStyle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/tab_history"/>
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvRecords"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingTop="12dp"
-            android:paddingBottom="12dp" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvRecords" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingTop="12dp" android:paddingBottom="12dp" android:layoutAnimation="@anim/list_in"/>
 
-        <TextView
-            android:id="@+id/tvEmpty"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:drawablePadding="14dp"
-            android:drawableTint="?attr/colorOutline"
-            android:drawableTop="@drawable/ic_empty_folder"
-            android:gravity="center"
-            android:padding="32dp"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant" />
+        <TextView android:id="@+id/tvEmpty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center" android:drawablePadding="14dp" android:drawableTint="?attr/colorOutline" android:drawableTop="@drawable/ic_empty_folder" android:gravity="center" android:padding="32dp" android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"/>
     </FrameLayout>
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnClearHistory"
-        style="@style/Widget.App.Button.Outlined"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="56dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="4dp"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="16dp"
-        android:text="@string/clear_history"
-        app:icon="@drawable/ic_close"
-        app:iconGravity="textStart" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/btnClearHistory" style="@style/Widget.App.Button.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:layout_marginStart="16dp" android:layout_marginTop="4dp" android:layout_marginEnd="16dp" android:layout_marginBottom="16dp" android:text="@string/clear_history" app:icon="@drawable/ic_close" app:iconGravity="textStart"/>
 </LinearLayout>
