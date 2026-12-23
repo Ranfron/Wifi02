@@ -90,14 +90,20 @@
     <!-- ===== Buttons ===== -->
     <!-- Filled primary button (also the theme default, see themes.xml). -->
     <style name="Widget.App.Button" parent="Widget.Material3.Button">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:stateListAnimator">@animator/press</item>
         <item name="android:textAppearance">@style/TextAppearance.App.Button</item>
     </style>
 
     <style name="Widget.App.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:stateListAnimator">@animator/press</item>
         <item name="android:textAppearance">@style/TextAppearance.App.Button</item>
     </style>
 
     <style name="Widget.App.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:stateListAnimator">@animator/press</item>
         <item name="android:textAppearance">@style/TextAppearance.App.Button</item>
     </style>
 
@@ -147,4 +153,13 @@
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
+
+    <!-- left-aligned, larger screen titles -->
+    <style name="Widget.App.Toolbar" parent="Widget.Material3.Toolbar">
+        <item name="titleTextAppearance">@style/TextAppearance.App.HeadlineSmall</item>
+    </style>
+
+    <style name="Widget.App.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="thumbIcon">@drawable/switch_check</item>
+    </style>
 </resources>

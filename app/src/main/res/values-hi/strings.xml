@@ -480,4 +480,5 @@
     <string name="chats_sub">हर फ़ोन के संदेश और फ़ाइलें</string>
     <string name="no_chats">अभी कोई चैट नहीं</string>
     <string name="no_chats_hint">शुरू करने के लिए फ़ोन जोड़ें।</string>
+    <string name="linktest_busy">फ़ाइल भेजी जा रही है। फिर भी स्पीड टेस्ट करें? ट्रांसफ़र धीमा होगा।</string>
 </resources>

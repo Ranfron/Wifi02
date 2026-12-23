@@ -44,7 +44,7 @@ class DuplexLink(
     private val lanes: LaneSupport? = null
 ) {
     /** What this build tells the other phone it can do. */
-    private val myCaps: Int = Protocol.CAP_PROBE or
+    private val myCaps: Int = Protocol.CAP_PROBE or Protocol.CAP_NOTES or
         (if (tuning.fastFileMaxBytes > 0) Protocol.CAP_FAST_FILES else 0) or
         (if (lanes != null) Protocol.CAP_LANES or Protocol.CAP_VERIFIED else 0)
 
@@ -133,6 +133,7 @@ class DuplexLink(
         closeQuietly(serverSocket)
         closeQuietly(sendSlot.socket.get())
         closeQuietly(receiveSlot.socket.get())
+        closeQuietly(notes.get())
         sendExecutor.shutdownNow()
         lanes?.server?.close()
     }
@@ -292,7 +293,9 @@ class DuplexLink(
             // The guest proved the token: from now on this link belongs to the phone behind this certificate
             security?.let { if (!it.learnPeer(socket)) throw IOException("Unknown phone") }
             // The guest sends on its SENDER connection: that is where this phone receives, and vice versa.
-            if (guest.role == Protocol.ROLE_SENDER) {
+            if (guest.role == Protocol.ROLE_CONTROL) {
+                runNotes(socket)
+            } else if (guest.role == Protocol.ROLE_SENDER) {
                 runReceive(socket, guest)
             } else {
                 runSend(socket, guest)
@@ -311,6 +314,66 @@ class DuplexLink(
         }
     }
 
+    // ---- notes -----------------------------------------------------------------------------------
+
+    private val notes = AtomicReference<Socket?>(null)
+    private val notesStarted = AtomicBoolean(false)
+
+    /** A short message from the other phone (called on a link thread). */
+    @Volatile
+    var onNote: ((String) -> Unit)? = null
+
+    /** False when there is no note connection; then send the normal way. Not for the main thread. */
+    fun sendNote(text: String): Boolean {
+        val socket = notes.get() ?: return false
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size > Protocol.MAX_PAYLOAD) return false
+        return try {
+            synchronized(notes) {
+                val out = socket.getOutputStream()
+                FrameIO.write(out, Frame(Protocol.TYPE_NOTE, bytes))
+                out.flush()
+            }
+            true
+        } catch (_: IOException) {
+            closeQuietly(socket)
+            false
+        }
+    }
+
+    private fun runNotes(socket: Socket) {
+        socket.soTimeout = 0
+        closeQuietly(notes.getAndSet(socket))
+        try {
+            val input = socket.getInputStream()
+            while (!stopped.get()) {
+                val frame = FrameIO.read(input)
+                if (frame.type == Protocol.TYPE_NOTE) onNote?.invoke(String(frame.payload, Charsets.UTF_8))
+            }
+        } finally {
+            notes.compareAndSet(socket, null)
+        }
+    }
+
+    private fun noteLoop(address: String, port: Int) {
+        while (!stopped.get()) {
+            val raw = Socket()
+            var socket: Socket = raw
+            try {
+                raw.connect(InetSocketAddress(address, port), tuning.connectTimeoutMs)
+                security?.let { socket = it.wrapConnected(raw, address, port, tuning.handshakeTimeoutMs) }
+                Handshake.asGuest(socket, Protocol.ROLE_CONTROL, deviceName, tuning.handshakeTimeoutMs, guestTokenSource?.invoke() ?: guestToken, deviceId, myCaps)
+                runNotes(socket)
+            } catch (_: IOException) {
+                // the link is down; try again below
+            } finally {
+                closeQuietly(socket)
+                closeQuietly(raw)
+            }
+            sleepQuietly(2_000)
+        }
+    }
+
     // ---- guest -----------------------------------------------------------------------------------
 
     private fun guestLoop(direction: ChannelDirection, address: String, port: Int) {
@@ -326,6 +389,10 @@ class DuplexLink(
                 val myRole = if (direction == ChannelDirection.SEND) Protocol.ROLE_SENDER else Protocol.ROLE_RECEIVER
                 host = Handshake.asGuest(socket, myRole, deviceName, tuning.handshakeTimeoutMs, guestTokenSource?.invoke() ?: guestToken, deviceId, myCaps)
                 attempts = 0
+                // only a phone that understands notes gets the third connection
+                if (host.caps and Protocol.CAP_NOTES != 0 && notesStarted.compareAndSet(false, true)) {
+                    startThread("wfp2p-guest-notes") { noteLoop(address, port) }
+                }
             } catch (_: VersionMismatchException) {
                 closeQuietly(socket)
                 tell { onIncompatible() }

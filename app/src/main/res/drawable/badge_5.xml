@@ -1,0 +1,6 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="40dp" android:height="40dp">
+        <shape android:shape="oval"><solid android:color="#0EA5B7" /></shape>
+    </item>
+    <item android:width="22dp" android:height="22dp" android:gravity="center" android:drawable="@drawable/ic_qr_code" />
+</layer-list>

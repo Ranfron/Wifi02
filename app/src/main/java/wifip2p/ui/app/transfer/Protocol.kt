@@ -53,6 +53,10 @@ object Protocol {
 
     /** Receiver -> sender: all the bytes of the test have arrived (see [ProbeDone]). */
     const val TYPE_PROBE_DONE = 12
+    /** A short message on its own connection, so it never waits behind a file. */
+    const val TYPE_NOTE = 13
+    const val ROLE_CONTROL = 3
+    const val CAP_NOTES = 16
 
     /** HELLO capability: understands the link speed test. Only phones that say so are sent a PROBE frame. */
     const val CAP_PROBE = 4

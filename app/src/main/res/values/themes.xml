@@ -43,6 +43,8 @@
         <item name="colorSurfaceContainerHighest">@color/md_container_highest</item>
 
         <!-- Every button gets the same rounded Poppins look unless a layout picks another style -->
+        <item name="toolbarStyle">@style/Widget.App.Toolbar</item>
+        <item name="materialSwitchStyle">@style/Widget.App.Switch</item>
         <item name="materialButtonStyle">@style/Widget.App.Button</item>
         <item name="materialButtonOutlinedStyle">@style/Widget.App.Button.Outlined</item>
 

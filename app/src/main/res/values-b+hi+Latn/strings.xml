@@ -464,4 +464,5 @@
     <string name="chats_sub">Har phone ke message aur files</string>
     <string name="no_chats">Abhi koi chat nahi</string>
     <string name="no_chats_hint">Shuru karne ke liye phone jodein.</string>
+    <string name="linktest_busy">File transfer chal raha hai. Phir bhi speed test karein? Transfer dheema hoga.</string>
 </resources>

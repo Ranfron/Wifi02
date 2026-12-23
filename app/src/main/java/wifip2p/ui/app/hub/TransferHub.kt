@@ -1286,6 +1286,13 @@ class TransferHub(
             return
         }
         val source = TextSendSource(text, System.currentTimeMillis())
+        // while files are going out, a text would wait behind them: send it on the note connection
+        if ((mutableState.value.activeOut != null || text == stopCommand) && runner.sendNote("M${source.key}\n$text")) {
+            if (!text.startsWith("::wfp-")) {
+                ChatStore.add(app, ChatStore.Msg(source.key, sessionPeerKey, true, source.sentText, System.currentTimeMillis(), false))
+            }
+            return
+        }
         val id = itemIds.getAndIncrement()
         synchronized(lock) {
             refsById[id] = OutgoingRef(TEXT_URI, source, sessionPeerKey, sessionPeer.orEmpty())
@@ -1375,6 +1382,11 @@ class TransferHub(
         if (text.isNullOrBlank()) {
             return
         }
+        if (text.startsWith(stopCommand)) { // the receiver pressed cancel
+            mutableState.update { s -> s.copy(items = s.items.filter { it.id != id }) }
+            main.post { if (mutableState.value.activeOut != null) cancelOut() }
+            return
+        }
         if (ChatStore.obey(app, sessionPeerKey, text)) {
             mutableState.update { s -> s.copy(items = s.items.filter { it.id != id }) }
             return
@@ -1385,6 +1397,24 @@ class TransferHub(
     }
 
     /** Stops what this phone is sending. Unfinished files stay resumable on both phones. */
+    private val stopCommand = "::wfp-stop:"
+
+    /** "M<key>\n<text>" is a message, "A<key>" says it arrived. */
+    private fun handleNote(note: String) {
+        if (note.startsWith("A")) {
+            ChatStore.markSent(app, note.drop(1))
+            return
+        }
+        val key = note.drop(1).substringBefore('\n')
+        val text = note.substringAfter('\n')
+        if (text == stopCommand) {
+            if (mutableState.value.activeOut != null) cancelOut()
+        } else if (!ChatStore.obey(app, sessionPeerKey, text)) {
+            ChatStore.add(app, ChatStore.Msg("note$key", sessionPeerKey, false, text, System.currentTimeMillis(), true))
+        }
+        worker.execute { link?.sendNote("A$key") }
+    }
+
     fun cancelOut() {
         cancelOutRequested = true
         link?.cancelSending()
@@ -1393,7 +1423,9 @@ class TransferHub(
     /** Stops what this phone is receiving. The partial data is kept until it is resumed or cleaned. */
     fun cancelIn() {
         cancelInRequested = true
-        link?.cancelReceiving()
+        // tell the sender first: a bare disconnect looks like a broken link, and it sends the file again
+        sendText(stopCommand)
+        main.postDelayed({ if (cancelInRequested && mutableState.value.activeIn != null) link?.cancelReceiving() }, 3_000)
     }
 
     /** Takes one file that has not started yet out of the queue. */
@@ -2013,6 +2045,7 @@ class TransferHub(
             null
         }
         val runner = DuplexLink(name, linkTuning, incoming, outEvents, inEvents, linkListener, Settings.deviceId(app), lanes)
+        runner.onNote = { note -> main.post { handleNote(note) } }
         runner.security = security
         Diag.log("LINK", "start host=$host source=$source secure=${security != null} trusted=${trusted != null} turbo=${lanes != null}")
         mutableState.update { it.copy(secure = security != null) }

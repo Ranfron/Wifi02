@@ -484,4 +484,5 @@
     <string name="qr_code" translatable="false">QR code</string>
     <string name="hotspot" translatable="false">Hotspot</string>
     <string name="usb_cable" translatable="false">USB cable</string>
+    <string name="linktest_busy">A file transfer is running. Test the link speed anyway? It will slow the transfer.</string>
 </resources>

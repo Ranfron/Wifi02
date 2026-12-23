@@ -1,5 +1,13 @@
 package wifip2p.ui.app.ui
 
+import wifip2p.ui.app.transfer.Formatters
+import wifip2p.ui.app.transfer.FileState
+import wifip2p.ui.app.hub.HubState
+import wifip2p.ui.app.hub.Direction
+import kotlinx.coroutines.launch
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -78,6 +86,7 @@ class ChatActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { hub.state.collect { renderLive(it) } } }
         chosen = intent.getStringExtra("peer")
         name = TextView(this).apply {
             textSize = 20f
@@ -212,6 +221,7 @@ class ChatActivity : AppCompatActivity() {
         status.setTextColor(if (on) 0xFF0E8C7A.toInt() else 0xFF888888.toInt())
         input.hint = getString(if (on) R.string.chat_hint else R.string.chat_hint_off)
         column.removeAllViews()
+        (live.parent as? android.view.ViewGroup)?.removeView(live)
         val time = DateFormat.getTimeFormat(this)
         var lastDay = ""
         val messages = ChatStore.all(this).filter { it.peer == who }
@@ -243,7 +253,69 @@ class ChatActivity : AppCompatActivity() {
                 if (m.out) marginStart = dp(48) else marginEnd = dp(48)
             })
         }
+        column.addView(live)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private val live by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+    private val liveRows = HashMap<Long, Triple<LinearLayout, TextView, android.widget.ProgressBar>>()
+
+    /** Files on their way, shown in the chat itself with progress and cancel. */
+    private fun renderLive(state: HubState) {
+        val items = if (!online()) emptyList() else state.items.filter {
+            it.preview == null && (it.state == FileState.QUEUED || it.state == FileState.ACTIVE)
+        }
+        liveRows.keys.filter { id -> items.none { it.id == id } }.forEach { id -> liveRows.remove(id)?.let { live.removeView(it.first) } }
+        var added = false
+        for (item in items) {
+            val out = item.direction == Direction.OUT
+            val row = liveRows.getOrPut(item.id) { added = true; liveRow(item.id, out) }
+            val active = (if (out) state.activeOut else state.activeIn)?.takeIf { it.itemId == item.id }
+            val percent = if (active != null && active.fileSize > 0) (active.fileBytes * 100 / active.fileSize).toInt() else 0
+            val detail = if (active != null) "$percent% \u00b7 ${Formatters.speed(active.bytesPerSecond)}" else "\u2026"
+            row.second.text = (if (out) "\u2191 " else "\u2193 ") + item.name + "\n" + detail
+            row.third.progress = percent
+        }
+        if (added) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun liveRow(id: Long, out: Boolean): Triple<LinearLayout, TextView, android.widget.ProgressBar> {
+        val label = TextView(this).apply {
+            textSize = 14f
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        }
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val stop = TextView(this).apply {
+            text = "\u2715"
+            textSize = 20f
+            setPadding(dp(16), dp(12), dp(4), dp(12))
+            contentDescription = getString(android.R.string.cancel)
+            setOnClickListener {
+                val state = hub.state.value
+                val running = (if (out) state.activeOut else state.activeIn)?.itemId == id
+                if (out && !running) hub.cancelQueued(id) else if (out) hub.cancelOut() else hub.cancelIn()
+            }
+        }
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        info.addView(label)
+        info.addView(bar, LinearLayout.LayoutParams(-1, -2))
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(10), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(getColor(R.color.card_bg))
+                setStroke(dp(1), getColor(R.color.card_stroke))
+            }
+        }
+        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(stop)
+        live.addView(row, LinearLayout.LayoutParams(dp(280), -2).apply {
+            gravity = if (out) Gravity.END else Gravity.START
+            topMargin = dp(6)
+        })
+        return Triple(row, label, bar)
     }
 
     private fun bubble(m: ChatStore.Msg, clock: String, on: Boolean): View {

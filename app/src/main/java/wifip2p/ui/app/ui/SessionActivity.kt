@@ -214,7 +214,15 @@ class SessionActivity : AppCompatActivity() {
 
         binding.btnScan.setOnClickListener { scanner.launch(Intent(this, ScanActivity::class.java)) }
         binding.btnSearch.setOnClickListener { hub.discoverPeers() }
-        binding.btnLinkTest.setOnClickListener { hub.runLinkTest() }
+        binding.btnLinkTest.setOnClickListener {
+            if (hub.state.value.activeOut == null && hub.state.value.activeIn == null) {
+                hub.runLinkTest()
+            } else {
+                android.app.AlertDialog.Builder(this).setMessage(R.string.linktest_busy)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> hub.runLinkTest() }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            }
+        }
         binding.tvTurbo.setOnClickListener {
             if (hub.state.value.usb != UsbState.NONE && hub.state.value.usb != UsbState.NETWORK) {
                 try {
@@ -960,6 +968,8 @@ class SessionActivity : AppCompatActivity() {
         }
         card.tvFileName.text = FileNames.leafOf(active.name)
         card.progressBar.setProgressCompat(permille, true)
+        card.spark.visibility = View.GONE // compact card: the graph took most of the room
+        card.tvPeak.visibility = View.GONE
         card.tvSpeed.text = speedLine(Formatters.speed(active.bytesPerSecond), Formatters.duration(active.etaSeconds))
         // the little graph and the peak are drawn from the speed this screen already has
         card.spark.push(active.bytesPerSecond)
