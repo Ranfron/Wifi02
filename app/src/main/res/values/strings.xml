@@ -52,7 +52,7 @@
     <string name="no_app_to_open">No app found to open this.</string>
 
     <!-- Transfer progress -->
-    <string name="cancel_transfer">Cancel</string>
+    <string name="cancel_transfer">Stop</string>
     <string name="speed_and_eta">%1$s • %2$s left</string>
     <string name="file_progress">%1$s of %2$s (%3$d%%)</string>
     <string name="batch_progress">File %1$d of %2$d • %3$s of %4$s in total</string>
@@ -485,4 +485,5 @@
     <string name="hotspot" translatable="false">Hotspot</string>
     <string name="usb_cable" translatable="false">USB cable</string>
     <string name="linktest_busy">A file transfer is running. Test the link speed anyway? It will slow the transfer.</string>
+    <string name="item_delete">Delete</string>
 </resources>

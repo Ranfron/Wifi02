@@ -53,7 +53,7 @@
     <string name="no_app_to_open">इसे खोलने के लिए कोई ऐप नहीं मिला।</string>
 
     <!-- Transfer progress -->
-    <string name="cancel_transfer">रद्द करें</string>
+    <string name="cancel_transfer">रोकें</string>
     <string name="speed_and_eta">%1$s • %2$s बाकी</string>
     <string name="file_progress">%2$s में से %1$s (%3$d%%)</string>
     <string name="batch_progress">फ़ाइल %1$d / %2$d • कुल %4$s में से %3$s</string>
@@ -481,4 +481,5 @@
     <string name="no_chats">अभी कोई चैट नहीं</string>
     <string name="no_chats_hint">शुरू करने के लिए फ़ोन जोड़ें।</string>
     <string name="linktest_busy">फ़ाइल भेजी जा रही है। फिर भी स्पीड टेस्ट करें? ट्रांसफ़र धीमा होगा।</string>
+    <string name="item_delete">हटाएँ</string>
 </resources>

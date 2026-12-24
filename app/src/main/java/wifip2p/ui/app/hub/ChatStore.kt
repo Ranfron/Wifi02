@@ -91,6 +91,20 @@ object ChatStore {
     fun deleteCommand(m: Msg) = DELETE + (if (m.out) "0:" else "1:") + shared(m.text).hashCode()
 
     /** True if [text] was a delete command from [peer] (and has been carried out). */
+    private fun erase(c: Context, location: String) {
+        runCatching {
+            val uri = android.net.Uri.parse(location)
+            if (uri.scheme != "content") {
+                java.io.File(uri.path ?: location).delete()
+            } else if (android.provider.DocumentsContract.isDocumentUri(c, uri)) {
+                android.provider.DocumentsContract.deleteDocument(c.contentResolver, uri)
+            } else {
+                c.contentResolver.delete(uri, null, null)
+            }
+            Unit
+        }
+    }
+
     fun obey(c: Context, peer: String, text: String): Boolean {
         if (text.startsWith(CLEAR)) {
             edit(c) { l -> l.removeAll { it.peer == peer } }
@@ -102,7 +116,11 @@ object ChatStore {
             val i = l.indexOfLast {
                 it.peer == peer && it.out == (parts.getOrNull(0) == "1") && shared(it.text).hashCode().toString() == parts.getOrNull(1)
             }
-            if (i >= 0) l.removeAt(i)
+            if (i >= 0) {
+                val gone = l.removeAt(i)
+                // "delete for both": the file that was received from that phone goes too
+                if (!gone.out) fileOf(gone.text)?.let { erase(c, it.second) }
+            }
         }
         return true
     }

@@ -196,16 +196,15 @@ class SessionActivity : AppCompatActivity() {
         transferAdapter.onHold = { item ->
             val state = item.state
             if (item.direction == wifip2p.ui.app.hub.Direction.OUT && state != wifip2p.ui.app.transfer.FileState.DONE) {
-                val dialog = android.app.AlertDialog.Builder(this).setTitle(item.name)
-                if (state == wifip2p.ui.app.transfer.FileState.QUEUED) {
-                    dialog.setPositiveButton(R.string.remove_from_queue) { _, _ -> hub.cancelQueued(item.id) }
-                } else {
-                    if (state != wifip2p.ui.app.transfer.FileState.ACTIVE) {
-                        dialog.setPositiveButton(R.string.item_resume) { _, _ -> hub.resumeItem(item.id) }
+                val moving = state == wifip2p.ui.app.transfer.FileState.ACTIVE || state == wifip2p.ui.app.transfer.FileState.QUEUED
+                android.app.AlertDialog.Builder(this).setTitle(item.name)
+                    .setPositiveButton(if (moving) R.string.cancel_transfer else R.string.item_resume) { _, _ ->
+                        if (!moving) hub.resumeItem(item.id)
+                        else if (state == wifip2p.ui.app.transfer.FileState.ACTIVE) hub.stopCurrent()
+                        else hub.cancelQueued(item.id)
                     }
-                    dialog.setNegativeButton(R.string.item_cancel) { _, _ -> hub.cancelItem(item.id) }
-                }
-                dialog.setNeutralButton(R.string.item_close, null).show()
+                    .setNegativeButton(R.string.item_delete) { _, _ -> hub.dropFile(item.name, item.size, true) }
+                    .show()
             }
         }
         binding.rvTransfers.adapter = ConcatAdapter(StaticViewAdapter(binding.llHeader), transferAdapter)
@@ -256,7 +255,9 @@ class SessionActivity : AppCompatActivity() {
                 render(hub.state.value)
             }
         }
-        cardOut.btnCancelTransfer.setOnClickListener { hub.cancelOut() }
+        cardOut.btnCancelTransfer.setOnClickListener { hub.stopCurrent() }
+        cardOut.btnDeleteTransfer.setOnClickListener { hub.state.value.activeOut?.let { hub.dropFile(it.name, it.fileSize, true) } }
+        cardIn.btnDeleteTransfer.setOnClickListener { hub.state.value.activeIn?.let { hub.dropFile(it.name, it.fileSize, false) } }
         cardIn.btnCancelTransfer.setOnClickListener { hub.cancelIn() }
         binding.banner.btnBannerAction.setOnClickListener { }
 

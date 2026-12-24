@@ -149,7 +149,6 @@ class ChatActivity : AppCompatActivity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             addView(head)
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8); bottomMargin = dp(8) })
-            addView(resumeBar)
             addView(bar)
         })
     }
@@ -197,32 +196,6 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
-    private val resumeBar by lazy {
-        com.google.android.material.button.MaterialButton(this).apply {
-            isAllCaps = false
-            visibility = View.GONE
-        }
-    }
-
-    /** Files for this phone that stopped half way: they continue from where they were. */
-    private fun refreshResume() {
-        hub.loadRecords { records ->
-            val name = ChatStore.name(this, peer())
-            val stopped = records.unfinished.filter {
-                it.outgoing && it.state != wifip2p.ui.app.transfer.FileState.ACTIVE &&
-                    it.state != wifip2p.ui.app.transfer.FileState.QUEUED &&
-                    (if (online()) !it.ownedByOtherPhone else it.peerName == name)
-            }
-            resumeBar.visibility = if (stopped.isEmpty()) View.GONE else View.VISIBLE
-            resumeBar.text = "\u21bb Resume (${stopped.size})"
-            resumeBar.setOnClickListener {
-                AlertDialog.Builder(this).setTitle("Resume").setItems(stopped.map { it.name }.toTypedArray()) { _, i ->
-                    if (online()) hub.resume(stopped[i].key) else offline()
-                }.show()
-            }
-        }
-    }
-
     private var shownCount = -1
     private val avatar by lazy {
         TextView(this).apply {
@@ -238,7 +211,6 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun show() {
-        refreshResume()
         val who = peer()
         val on = online()
         shownStatus = on.toString()
@@ -250,7 +222,7 @@ class ChatActivity : AppCompatActivity() {
         status.setTextColor(if (on) 0xFF7CFFCB.toInt() else 0xCCFFFFFF.toInt())
         input.hint = getString(if (on) R.string.chat_hint else R.string.chat_hint_off)
         column.removeAllViews()
-        (live.parent as? android.view.ViewGroup)?.removeView(live)
+        fileRows.clear()
         val time = DateFormat.getTimeFormat(this)
         var lastDay = ""
         val messages = ChatStore.all(this).filter { it.peer == who }
@@ -291,72 +263,82 @@ class ChatActivity : AppCompatActivity() {
             animate().scaleX(1f).scaleY(1f).setInterpolator(android.view.animation.OvershootInterpolator()).start()
         }
         shownCount = messages.size
-        column.addView(live)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
-    private val live by lazy { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
-    private val liveRows = HashMap<Long, Triple<LinearLayout, TextView, android.widget.ProgressBar>>()
+    private class FileRow(val name: String, val size: Long, val out: Boolean, val info: TextView, val bar: android.widget.ProgressBar, val toggle: TextView)
 
-    /** Files on their way, shown in the chat itself with progress and cancel. */
-    private fun renderLive(state: HubState) {
-        val items = if (!online()) emptyList() else state.items.filter {
-            it.preview == null && (it.state == FileState.QUEUED || it.state == FileState.ACTIVE)
-        }
-        liveRows.keys.filter { id -> items.none { it.id == id } }.forEach { id -> liveRows.remove(id)?.let { live.removeView(it.first) } }
-        var added = false
-        for (item in items) {
-            val out = item.direction == Direction.OUT
-            val row = liveRows.getOrPut(item.id) { added = true; liveRow(item.id, out) }
-            val active = (if (out) state.activeOut else state.activeIn)?.takeIf { it.itemId == item.id }
-            val percent = if (active != null && active.fileSize > 0) (active.fileBytes * 100 / active.fileSize).toInt() else 0
-            val detail = if (active != null) "$percent% \u00b7 ${Formatters.speed(active.bytesPerSecond)}" else "\u2026"
-            row.second.text = (if (out) "\u2191 " else "\u2193 ") + item.name + "\n" + detail
-            row.third.progress = percent
-        }
-        if (added) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    private val fileRows = ArrayList<FileRow>()
+
+    private fun rounded(color: Int) = GradientDrawable().apply {
+        cornerRadius = dp(18).toFloat()
+        setColor(getColor(color))
     }
 
-    private fun liveRow(id: Long, out: Boolean): Triple<LinearLayout, TextView, android.widget.ProgressBar> {
-        val label = TextView(this).apply {
-            textSize = 14f
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-        }
+    private fun pill(label: String) = TextView(this).apply {
+        text = label
+        textSize = 14f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        background = rounded(R.color.chat_sheet)
+        setPadding(dp(18), dp(9), dp(18), dp(9))
+    }
+
+    /** A file that has not arrived yet, at the place where it was first sent: Resume or Stop, and Delete. */
+    private fun fileCard(name: String, size: Long, out: Boolean): LinearLayout {
+        val info = TextView(this).apply { textSize = 14f }
         val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
-        val stop = TextView(this).apply {
-            text = "\u2715"
-            textSize = 20f
-            setPadding(dp(16), dp(12), dp(4), dp(12))
-            contentDescription = getString(android.R.string.cancel)
-            setOnClickListener {
-                val state = hub.state.value
-                val running = (if (out) state.activeOut else state.activeIn)?.itemId == id
-                if (out && !running) hub.cancelQueued(id) else if (out) hub.cancelOut() else hub.cancelIn()
+        val toggle = pill("Resume")
+        val delete = pill("Delete")
+        val row = FileRow(name, size, out, info, bar, toggle)
+        toggle.setOnClickListener {
+            val state = hub.state.value
+            val item = itemOf(state, row)
+            if (!online()) {
+                offline()
+            } else if (item != null && (item.state == FileState.ACTIVE || item.state == FileState.QUEUED)) {
+                if (!out) hub.cancelIn() else if (state.activeOut?.itemId == item.id) hub.stopCurrent() else hub.cancelQueued(item.id)
+            } else {
+                hub.resumeFile(name, size, out)
             }
         }
-        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        info.addView(label)
-        info.addView(bar, LinearLayout.LayoutParams(-1, -2))
-        val row = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(8), dp(10), dp(8))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(getColor(R.color.card_bg))
-                setStroke(dp(1), getColor(R.color.card_stroke))
-            }
+        delete.setOnClickListener { hub.dropFile(name, size, out) }
+        val buttons = LinearLayout(this)
+        buttons.addView(toggle)
+        buttons.addView(delete, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(12))
+            background = rounded(R.color.card_bg)
         }
-        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(stop)
-        live.addView(row, LinearLayout.LayoutParams(dp(280), -2).apply {
-            gravity = if (out) Gravity.END else Gravity.START
-            topMargin = dp(6)
-        })
-        return Triple(row, label, bar)
+        card.addView(info)
+        card.addView(bar, LinearLayout.LayoutParams(dp(230), -2))
+        card.addView(buttons)
+        fileRows.add(row)
+        update(row, hub.state.value)
+        return card
+    }
+
+    private fun itemOf(state: HubState, row: FileRow) =
+        state.items.lastOrNull { it.name == row.name && (row.size < 0 || it.size == row.size) && it.preview == null && (it.direction == Direction.OUT) == row.out }
+
+    private fun update(row: FileRow, state: HubState) {
+        val item = itemOf(state, row)
+        val moving = online() && item != null && (item.state == FileState.ACTIVE || item.state == FileState.QUEUED)
+        val active = (if (row.out) state.activeOut else state.activeIn)?.takeIf { it.itemId == item?.id }
+        val percent = if (active != null && active.fileSize > 0) (active.fileBytes * 100 / active.fileSize).toInt() else 0
+        val detail = if (!moving) "Stopped" else if (active != null) "$percent% \u00b7 ${Formatters.speed(active.bytesPerSecond)}" else "Waiting\u2026"
+        row.info.text = row.name + "\n" + detail
+        row.bar.visibility = if (moving) View.VISIBLE else View.GONE
+        row.bar.progress = percent
+        row.toggle.text = if (moving) "Stop" else "Resume"
+    }
+
+    private fun renderLive(state: HubState) {
+        fileRows.forEach { update(it, state) }
     }
 
     private fun bubble(m: ChatStore.Msg, clock: String, on: Boolean): View {
+        ChatStore.fileOf(m.text)?.let { if (it.second.isEmpty() || it.second.startsWith("pending:")) return fileCard(it.first, it.second.removePrefix("pending:").toLongOrNull() ?: -1L, m.out) }
         val file = ChatStore.fileOf(m.text)
         val ink = if (m.out) 0xFFFFFFFF.toInt() else null
         val body = TextView(this).apply {

@@ -878,6 +878,14 @@ class TransferHub(
         publish()
     }
 
+    /** Searching and announcing use the same radio as Wi-Fi: once connected, all of it stops. */
+    private fun quietRadios() {
+        closeBle()
+        stopNearbyListener()
+        stopBeacon()
+        if (p2pEnabled == true) p2p?.stopDiscovery()
+    }
+
     private fun closeBle() {
         bleScan?.let { runCatching { it.close() } }
         bleHost?.let { runCatching { it.close() } }
@@ -1268,8 +1276,14 @@ class TransferHub(
     val chatPeer: String
         get() = if (sendReady) sessionPeerKey else ""
 
-    private fun chatFile(out: Boolean, id: String, name: String, location: String) {
-        ChatStore.add(app, ChatStore.Msg(id, sessionPeerKey, out, ChatStore.fileText(name, location), System.currentTimeMillis(), true))
+    /** A file keeps the chat place it got when it was first sent: the finished file replaces its row. */
+    private fun chatFile(out: Boolean, id: String, name: String, location: String, size: Long) {
+        val pending = ChatStore.fileText(name, "pending:$size")
+        ChatStore.edit(app) { list ->
+            val done = ChatStore.Msg(id, sessionPeerKey, out, ChatStore.fileText(name, location), System.currentTimeMillis(), true)
+            val i = list.indexOfLast { it.peer == sessionPeerKey && it.out == out && it.text == pending }
+            if (i >= 0) list[i] = done.copy(time = list[i].time) else list.add(done)
+        }
     }
 
     fun sendText(text: String) {
@@ -1386,9 +1400,14 @@ class TransferHub(
         if (text.isNullOrBlank()) {
             return
         }
+        if (text.startsWith("::wfp-drop:") || text.startsWith("::wfp-go:")) {
+            mutableState.update { s -> s.copy(items = s.items.filter { it.id != id }) }
+            main.post { fileCommand(text) }
+            return
+        }
         if (text.startsWith(stopCommand)) { // the receiver pressed cancel
             mutableState.update { s -> s.copy(items = s.items.filter { it.id != id }) }
-            main.post { if (mutableState.value.activeOut != null) cancelOut() }
+            main.post { stopCurrent() }
             return
         }
         if (ChatStore.obey(app, sessionPeerKey, text)) {
@@ -1402,6 +1421,15 @@ class TransferHub(
 
     /** Stops what this phone is sending. Unfinished files stay resumable on both phones. */
     private val stopCommand = "::wfp-stop:"
+    private val carryOn = HashSet<String>()
+
+    /** Stops only the file on its way: the ones behind it continue as soon as the channel is back. */
+    fun stopCurrent() {
+        if (mutableState.value.activeOut == null) return
+        val rest = mutableState.value.items.filter { it.direction == Direction.OUT && it.state == FileState.QUEUED }
+        synchronized(lock) { rest.forEach { item -> refsById[item.id]?.let { carryOn.add(it.source.key) } } }
+        cancelOut()
+    }
 
     /** "M<key>\n<text>" is a message, "A<key>" says it arrived. */
     private fun handleNote(note: String) {
@@ -1412,8 +1440,8 @@ class TransferHub(
         val key = note.drop(1).substringBefore('\n')
         val text = note.substringAfter('\n')
         if (text == stopCommand) {
-            if (mutableState.value.activeOut != null) cancelOut()
-        } else if (!ChatStore.obey(app, sessionPeerKey, text)) {
+            stopCurrent()
+        } else if (!fileCommand(text) && !ChatStore.obey(app, sessionPeerKey, text)) {
             ChatStore.add(app, ChatStore.Msg("note$key", sessionPeerKey, false, text, System.currentTimeMillis(), true))
         }
         worker.execute { link?.sendNote("A$key") }
@@ -1428,8 +1456,9 @@ class TransferHub(
     fun cancelIn() {
         cancelInRequested = true
         // tell the sender first: a bare disconnect looks like a broken link, and it sends the file again
+        val stopping = mutableState.value.activeIn?.itemId
         sendText(stopCommand)
-        main.postDelayed({ if (cancelInRequested && mutableState.value.activeIn != null) link?.cancelReceiving() }, 3_000)
+        main.postDelayed({ if (cancelInRequested && mutableState.value.activeIn?.itemId == stopping) link?.cancelReceiving() }, 3_000)
     }
 
     /** Takes one file that has not started yet out of the queue. */
@@ -1658,7 +1687,9 @@ class TransferHub(
             val peer = sessionPeerKey
             val wanted = synchronized(lock) { waitingResume.toSet() }
             val all = ledger.all()
-            val entries = Outbox.autoSend(all, peer, wanted)
+            val carry = synchronized(lock) { carryOn.toSet().also { carryOn.clear() } }
+            val entries = (Outbox.autoSend(all, peer, wanted) + all.filter { it.key in carry }).distinctBy { it.key }
+                .filter { it.state != FileState.INTERRUPTED || it.key in wanted || it.key in carry }
             val others = all.filter {
                 Outbox.belongsToOther(it, peer) && (it.state == FileState.INTERRUPTED || it.state == FileState.QUEUED)
             }
@@ -1678,7 +1709,7 @@ class TransferHub(
     private fun onOutgoingFinished(id: Long, name: String, state: FileState, message: String?, location: String?) {
         val ref = synchronized(lock) { refsById[id] } ?: return
         if (ref.uri != TEXT_URI && state == FileState.DONE && '/' !in name) {
-            chatFile(out = true, id = "out$id-${System.currentTimeMillis()}", name = name, location = ref.uri.toString())
+            chatFile(out = true, id = "out$id-${System.currentTimeMillis()}", name = name, location = ref.uri.toString(), size = mutableState.value.items.firstOrNull { it.id == id }?.size ?: -1L)
         }
         if (ref.uri == TEXT_URI && (state == FileState.FAILED || state == FileState.INTERRUPTED)) {
             // a message that did not get through goes back to waiting and is tried again
@@ -1702,7 +1733,7 @@ class TransferHub(
                 }
 
                 FileState.QUEUED, FileState.ACTIVE -> Unit
-                else -> if (!isText) ledger.put(
+                else -> if (!isText && "${ref.source.size}:${ref.source.name}" !in dropped) ledger.put(
                     OutgoingEntry(
                         key = key,
                         uri = ref.uri.toString(),
@@ -1717,7 +1748,7 @@ class TransferHub(
                     )
                 )
             }
-            history.add(
+            if (state == FileState.DONE) history.add(
                 HistoryEntry(
                     time = System.currentTimeMillis(), outgoing = true, peer = peer, name = name,
                     size = ref.source.size, state = state, location = location ?: if (isText) "" else ref.uri.toString(),
@@ -1894,7 +1925,6 @@ class TransferHub(
         }
         // from now on only a code of the current nonce is accepted
         link?.accessToken = ready.nonce
-        startBle()
         mutableState.update {
             it.copy(
                 qr = QrInfo(payload, ssid, ready.band, noteText(ready.note)),
@@ -2030,7 +2060,7 @@ class TransferHub(
         // Turbo: big files over several connections, and over a USB cable when it is a network. A phone with turbo
         // off tells the other one so in its HELLO, and both stay on one connection.
         val turbo = Settings.turbo(app)
-        val linkTuning = tuning.copy(maxLanes = if (turbo) 2 else 1)
+        val linkTuning = tuning.copy(maxLanes = if (turbo) 4 else 1)
         val lanes = if (turbo) {
             val dialer = AndroidLaneDialer(app)
             LaneSupport(
@@ -2226,6 +2256,7 @@ class TransferHub(
                     cancelConnectTimeout()
                     directTried.clear()
                     main.removeCallbacks(lobbyReturn)
+                    quietRadios()
                     postMessage(app.getString(R.string.msg_connected_to, peer))
                 }
                 if (direction == ChannelDirection.SEND) {
@@ -2362,12 +2393,12 @@ class TransferHub(
             if (state == FileState.DONE && location != null && TextShare.isShared(name)) {
                 worker.execute { handleReceivedText(id, location) }
             } else if (state == FileState.DONE && location != null && '/' !in name) {
-                chatFile(out = false, id = "in$id-${System.currentTimeMillis()}", name = name, location = location)
+                chatFile(out = false, id = "in$id-${System.currentTimeMillis()}", name = name, location = location, size = mutableState.value.items.firstOrNull { it.id == id }?.size ?: -1L)
             }
             val peer = sessionPeer ?: ""
             val size = mutableState.value.items.firstOrNull { it.id == id }?.size ?: 0L
             worker.execute {
-                history.add(
+                if (state == FileState.DONE) history.add(
                     HistoryEntry(
                         time = System.currentTimeMillis(), outgoing = false, peer = peer, name = name,
                         size = size, state = state, location = location ?: "", reason = message.orEmpty()
@@ -2423,7 +2454,72 @@ class TransferHub(
     }
 
     private fun addItems(items: List<TransferItem>) {
-        mutableState.update { s -> s.copy(items = (s.items + items).takeLast(MAX_ITEMS)) }
+        // a file that comes again replaces its stopped row instead of adding one more
+        val again = items.map { it.direction to it.name }.toHashSet()
+        mutableState.update { s ->
+            val kept = s.items.filterNot {
+                it.state != FileState.DONE && it.state != FileState.ACTIVE && it.state != FileState.QUEUED &&
+                    (it.direction to it.name) in again
+            }
+            s.copy(items = (kept + items).takeLast(MAX_ITEMS))
+        }
+        val files = items.filter { it.preview == null && '/' !in it.name && !TextShare.isShared(it.name) }.take(50)
+        if (files.isEmpty() || sessionPeerKey.isEmpty()) return
+        files.forEach { dropped.remove("${it.size}:${it.name}") }
+        ChatStore.edit(app) { list ->
+            for (f in files) {
+                val out = f.direction == Direction.OUT
+                val text = ChatStore.fileText(f.name, "pending:${f.size}")
+                if (list.none { it.peer == sessionPeerKey && it.out == out && it.text == text }) {
+                    list.add(ChatStore.Msg("file" + System.nanoTime(), sessionPeerKey, out, text, System.currentTimeMillis(), true))
+                }
+            }
+        }
+    }
+
+    /** Names deleted by the person: a stopping transfer must not put them back on the resume list. */
+    private val dropped: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    fun resumeFile(name: String, size: Long, out: Boolean) {
+        dropped.remove("$size:$name")
+        if (!out) {
+            sendText("::wfp-go:$size:$name") // only the sender can start it again
+            return
+        }
+        worker.execute { ledger.all().firstOrNull { it.name == name && it.size == size }?.let { resume(it.key) } }
+    }
+
+    /** Removes an unfinished file, and with [tell] on the other phone too. [out] null: either direction. */
+    fun dropFile(name: String, size: Long, out: Boolean?, tell: Boolean = true) {
+        if (tell && sendReady) sendText("::wfp-drop:$size:$name")
+        dropped.add("$size:$name")
+        val state = mutableState.value
+        if (out != false) {
+            state.items.filter { it.direction == Direction.OUT && it.name == name && it.state == FileState.QUEUED }
+                .forEach { cancelQueued(it.id) }
+            if (state.activeOut?.name == name) stopCurrent()
+        }
+        if (out != true && state.activeIn?.name == name) cancelIn()
+        ChatStore.edit(app) { list -> list.removeAll { it.text == ChatStore.fileText(name, "pending:$size") && (out == null || it.out == out) } }
+        main.postDelayed({
+            mutableState.update { s ->
+                s.copy(items = s.items.filterNot { it.name == name && it.size == size && (out == null || (it.direction == Direction.OUT) == out) })
+            }
+            worker.execute {
+                if (out != false) ledger.all().filter { it.name == name && it.size == size }.forEach { clean(it.key) }
+                if (out != true) incoming.partials().filter { it.name == name && it.size == size }.forEach { incoming.discard(it.key) }
+            }
+        }, 1_500) // after the transfer has let go of the file
+    }
+
+    private fun fileCommand(text: String): Boolean {
+        val drop = text.startsWith("::wfp-drop:")
+        if (!drop && !text.startsWith("::wfp-go:")) return false
+        val rest = text.removePrefix(if (drop) "::wfp-drop:" else "::wfp-go:")
+        val size = rest.substringBefore(':').toLongOrNull() ?: return true
+        val name = rest.substringAfter(':')
+        if (drop) dropFile(name, size, null, tell = false) else resumeFile(name, size, true)
+        return true
     }
 
     private fun updateItem(id: Long, change: (TransferItem) -> TransferItem) {

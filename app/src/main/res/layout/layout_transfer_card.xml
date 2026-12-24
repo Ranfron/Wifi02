@@ -65,6 +65,14 @@
                 android:layout_height="wrap_content"
                 android:text="@string/cancel_transfer"
                 android:textColor="?attr/colorOnSurfaceVariant" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDeleteTransfer"
+                style="@style/Widget.App.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/item_delete"
+                android:textColor="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
 
         <!-- Liquid bar: fills in the colour of the direction; same calls as the bar it replaces -->
